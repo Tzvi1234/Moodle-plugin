@@ -23,6 +23,17 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await browser?.close(); k?.stop(); });
 
+it("explains how to connect and copies the address", async () => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: k.url });
+  await page.goto(k.url);
+  await page.click("#c");
+  await page.waitForSelector("text=הועתק");
+  expect(await page.evaluate("navigator.clipboard.readText()")).toBe(k.url + "/mcp");
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/home.png", fullPage: true });
+  await page.click("text=English");
+  expect(await page.getAttribute("html", "dir")).toBe("ltr");
+});
+
 it("connects in Hebrew, by copying the link", async () => {
   // Like a command-line agent: the port differs from the registered one.
   const app = createServer((_, res) => res.end("back in the agent")).listen(0);

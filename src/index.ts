@@ -1,8 +1,9 @@
 import type { Env } from "./env";
 import { bundlePage, download, finishPage, uploadAction, uploadPage } from "./files";
+import { homePage } from "./home";
 import { mcp } from "./mcp";
 import { authenticate, authorize, connect, finish, protectedResource, register, serverMetadata, token, unauthorized } from "./oauth";
-import { langOf, page, problem, say } from "./page";
+import { langOf, problem, say } from "./page";
 
 const CORS = {
   "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
@@ -56,8 +57,6 @@ async function route(req: Request, env: Env): Promise<Response> {
     if (kind === "q" && (get || post) && !action) return finishPage(req, env, sealed);
   }
   const lang = langOf(req), t = say(lang);
-  if (get && path === "/") {
-    return page({ lang, title: t("חיבור למודל", "Connect Moodle"), body: `<h1>Kampus</h1><p>${t("מחבר את המודל שלך לסוכן ה-AI שלך. מוסיפים את הכתובת הזו כחיבור MCP מותאם:", "Connects your Moodle to your AI agent. Add this address as a custom MCP connector:")}</p><p><code dir="ltr">${origin}/mcp</code></p>` });
-  }
+  if (get && path === "/") return homePage(lang, origin);
   return problem(lang, t("העמוד לא נמצא", "Page not found"), "", 404);
 }
