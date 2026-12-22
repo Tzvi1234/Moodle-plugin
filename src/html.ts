@@ -1,12 +1,16 @@
 import { parse, type HTMLElement, NodeType } from "node-html-parser";
 
 const BLOCK = new Set(["P", "DIV", "LI", "TR", "H1", "H2", "H3", "H4", "H5", "H6", "BR", "UL", "OL", "TABLE", "SECTION", "BLOCKQUOTE", "PRE", "FIELDSET"]);
+const MAX_PARSED = 100_000;
 const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT"]);
 
 /** Readable text of an HTML fragment, keeping links and image descriptions. */
 export function htmlToText(html: unknown): string {
   if (typeof html !== "string" || !html) return "";
-  return /[<&]/.test(html) ? nodeText(parse(html)) : html.trim();
+  if (!/[<&]/.test(html)) return html.trim();
+  // Parsing deeply nested markup is slow, so very large pages get a plain linear pass.
+  if (html.length <= MAX_PARSED) try { return nodeText(parse(html)); } catch { /* nested too deep */ }
+  return html.replace(/<[^<>]*>/g, "\n").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s*\n\s*/g, "\n").trim();
 }
 
 export function nodeText(root: HTMLElement): string {

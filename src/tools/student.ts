@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { finishLink, uploadLink } from "../files";
 import { htmlToText } from "../html";
-import { findAssignment, submitAssignment } from "../moodle/assign";
+import { draftFiles, findAssignment, mySubmission, submitAssignment } from "../moodle/assign";
 import { MoodleError } from "../moodle/client";
 import { readQuestion } from "../moodle/quiz";
 import type { Context } from "./context";
@@ -52,9 +52,16 @@ export function studentTools(c: Context): void {
       return { name, bytes };
     });
     if (ready.reduce((s, f) => s + f.bytes.length, 0) > MAX_INLINE) throw new MoodleError("toolarge", "The files are larger than 5 MB together. Use create_upload_link");
+    if (new Set(ready.map((f) => f.name)).size !== ready.length) throw new MoodleError("badfile", "Two files have the same name");
+    if (a.replace_files && !info.acceptsFiles) throw new MoodleError("nofiles", "This assignment does not accept files");
+    const [{ submission: earlier, extension }, incoming] = await Promise.all([mySubmission(moodle, info.id), a.draft_id ? draftFiles(moodle, a.draft_id) : ready.map((f) => f.name)]);
+    if (a.draft_id && !incoming.length) throw new MoodleError("nofiles", "That draft_id holds no files");
+    const due = extension || info.due, before = earlier.files.map((f) => f.name);
+    const removed = before.filter((n) => a.replace_files || incoming.includes(n));
     const ask = await c.gate("sensitive", "submit_assignment", a, {
-      submit: info.name, course: info.courseName, due: c.when(info.due), late: info.due > 0 && info.due < c.now() ? true : undefined,
-      text: a.text, files: ready.map((f) => `${f.name} (${f.bytes.length} bytes)`), uploaded_draft: a.draft_id, earlier_files: a.replace_files ? "will be removed" : "are kept",
+      submit: info.name, course: info.courseName, due: c.when(due), late: due > 0 && due < c.now() ? true : undefined,
+      text: a.text, replaces_earlier_text: a.text !== undefined && !!earlier.text || undefined,
+      files: incoming, earlier_files_kept: before.filter((n) => !removed.includes(n)), earlier_files_removed_or_replaced: removed,
       result: info.drafts && !a.final ? "saved as a draft" : "submitted to the teacher", statement_to_accept: info.statement,
     }, approval_code);
     if (ask) return ask;
@@ -111,7 +118,7 @@ export function studentTools(c: Context): void {
       if (!r.attempt?.id) throw new MoodleError("notstarted", (r.warnings ?? []).map((w: any) => w.message).join("; ") || "The quiz did not start");
       attempt = r.attempt;
     }
-    return { attempt_id: attempt.id, pages: String(attempt.layout).split(",").filter((x) => x === "0").length, ends: q.timelimit ? c.when(attempt.timestart + q.timelimit) : c.when(q.timeclose), next: "Read the questions with get_quiz_page" };
+    return { attempt_id: attempt.id, pages: String(attempt.layout).split(",").filter((x) => x === "0").length, ends: c.when(Math.min(...[q.timelimit && attempt.timestart + q.timelimit, q.timeclose].filter((x) => x > 0))), next: "Read the questions with get_quiz_page" };
   });
 
   c.tool("get_quiz_page", {
@@ -133,6 +140,7 @@ export function studentTools(c: Context): void {
   }, async ({ approval_code, ...a }) => {
     const data: { name: string; value: string }[] = [], shown: Record<string, string>[] = [];
     const answers = new Map(a.answers.map((x) => [x.field, x.value]));
+    if (answers.size !== a.answers.length) throw new MoodleError("badfield", "The same field appears twice");
     for (const raw of (await pageOf(a.attempt_id, a.page, a.password)).questions) {
       const { question, hidden } = readQuestion(raw);
       const touched = question.fields.filter((f) => answers.has(f.name));

@@ -2,7 +2,7 @@ import { unzipSync, strFromU8 } from "fflate";
 import { htmlToText } from "./html";
 
 export const MAX_FILE = 25 * 1024 * 1024;
-const MAX_UNPACKED = 40 * 1024 * 1024;
+const MAX_UNPACKED = 15 * 1024 * 1024;
 
 export type Extracted = { kind: "text"; text: string } | { kind: "image"; mime: string } | { kind: "none"; reason: string };
 
@@ -49,9 +49,9 @@ function unzip(bytes: Uint8Array, want: RegExp): Record<string, Uint8Array> {
 function ooxml(data: Uint8Array | undefined): string {
   if (!data) throw new Error("not a valid Office file");
   return strFromU8(data)
-    .replace(/<(?:w:tab|w:br|a:br)\b[^>]*\/?>/g, (m) => (m.includes("tab") ? "\t" : "\n"))
+    .replace(/<(?:w:tab|w:br|a:br)\b[^<>]*>/g, (m) => (m.includes("tab") ? "\t" : "\n"))
     .replace(/<\/(?:w:p|a:p)>/g, "\n").replace(/<\/w:tc>/g, " | ")
-    .replace(/<[^>]+>/g, "")
+    .replace(/<[^<>]+>/g, "") // excluding "<" keeps this linear on hostile files
     .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'")
     .replace(/&#(x?)([0-9a-f]+);/gi, (_, x, n) => String.fromCodePoint(parseInt(n, x ? 16 : 10))).replace(/&amp;/g, "&")
     .replace(/\n{3,}/g, "\n\n").trim();

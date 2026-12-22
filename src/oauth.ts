@@ -16,7 +16,7 @@ const ROLES: Role[] = ["student", "grader", "teacher"];
 const APPROVALS: Approval[] = ["sensitive", "all", "readonly", "none"];
 
 interface Client { name: string; uris: string[] }
-interface AuthRequest { client: string; name: string; redirect: string; state: string | null; challenge: string; resource: string }
+interface AuthRequest { browser: string; client: string; name: string; redirect: string; state: string | null; challenge: string; resource: string }
 interface Flow { req: AuthRequest; site: SiteInfo; passport: string; role: Role; approval: Approval; lang: Lang; tz: string }
 interface Code { conn: Connection; client: string; redirect: string; challenge: string }
 interface Tokens { conn: Connection; client: string }
@@ -58,7 +58,9 @@ function goodRedirect(text: unknown): text is string {
   let u: URL;
   try { u = new URL(text); } catch { return false; }
   if (u.hash || u.username || u.password) return false;
-  if (u.protocol === "https:" || isLoopback(u)) return true;
+  // The host is also written into a Content-Security-Policy header, where ";" would be a separator.
+  if (u.protocol === "https:") return /^[a-z0-9.-]+$/i.test(u.hostname);
+  if (isLoopback(u)) return true;
   // Desktop apps use their own scheme, such as cursor://
   return /^[a-z][a-z0-9.+-]*:\/\//i.test(text) && !/^(https?|javascript|data|vbscript|file|blob|about|ftp|wss?|view-source|moodlemobile):/i.test(text);
 }
@@ -118,8 +120,22 @@ export async function authorize(req: Request, env: Env): Promise<Response> {
   if (q.get("code_challenge_method") !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(q.get("code_challenge") ?? "")) return fail("invalid_request");
   const resource = q.get("resource") ?? url.origin + "/mcp";
   if (!isOurs(resource, url.origin)) return fail("invalid_target");
-  const request: AuthRequest = { client: await sha256(q.get("client_id")!), name: client.name, redirect, state: q.get("state"), challenge: q.get("code_challenge")!, resource };
-  return startPage(lang, await seal(env, "request", request, 3600), request);
+  const browser = browserId(req) ?? crypto.randomUUID();
+  const request: AuthRequest = { browser: await sha256(browser), client: await sha256(q.get("client_id")!), name: client.name, redirect, state: q.get("state"), challenge: q.get("code_challenge")!, resource };
+  const res = startPage(lang, await seal(env, "request", request, 3600), request);
+  res.headers.append("set-cookie", `${COOKIE}=${browser}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=7200`);
+  return res;
+}
+
+/**
+ * Ties the forms to the browser that saw the consent page. Without it, an attacker could start a
+ * connection to their own app and have a victim's browser continue from the middle.
+ */
+const COOKIE = "__Host-kampus";
+const browserId = (req: Request) => new RegExp(`(?:^|;\\s*)${COOKIE}=([0-9a-f-]{36})(?:;|$)`).exec(req.headers.get("cookie") ?? "")?.[1] ?? null;
+async function sameBrowser(req: Request, r: AuthRequest): Promise<boolean> {
+  const id = browserId(req);
+  return !!id && (await sha256(id)) === r.browser;
 }
 
 const isOurs = (resource: string, origin: string) => [origin, origin + "/", origin + "/mcp"].includes(resource);
@@ -159,6 +175,7 @@ export async function connect(req: Request, env: Env): Promise<Response> {
   const lang = pick(form.get("lang"), ["he", "en"] as Lang[]), t = say(lang);
   const request = await open<AuthRequest>(env, "request", String(form.get("req") ?? ""));
   if (!request) return expired(lang);
+  if (!(await sameBrowser(req, request))) return otherBrowser(lang);
   if (!audience(request).known && form.get("trust") !== "1") return startPage(lang, String(form.get("req")), request, undefined, form);
   let site: SiteInfo;
   try { site = await inspectSite(env, String(form.get("site") ?? "")); } catch (e) {
@@ -184,7 +201,7 @@ function linkPage(sealed: string, flow: Flow, error?: string): Response {
   const { lang } = flow, t = say(lang);
   const body = `
 <h1>${t("עכשיו מביאים את המפתח מהמודל", "Now get your key from Moodle")}</h1>
-<p><bdi>${esc(flow.site.name)}</bdi></p>
+<p>${t("המודל", "Moodle")}: <b><bdi>${esc(flow.site.name)}</bdi></b> (<bdi>${esc(new URL(flow.site.root).host)}</bdi>)<br>${t("מי יקבל גישה", "Who will get access")}: <b><bdi>${esc(audience(flow.req).label)}</bdi></b></p>
 ${error ? `<div class="e" role="alert">${esc(error)}</div>` : ""}
 <ol>
 <li><a class="b" href="${esc(launchUrl(flow.site.root, flow.passport))}" target="_blank" rel="noopener noreferrer">${t("פתח את המודל", "Open Moodle")}</a><br>${t("אם צריך, התחבר כרגיל. בסוף יופיע עמוד עם קישור אחד.", "Log in as usual if asked. You will reach a page with a single link.")}</li>
@@ -207,6 +224,7 @@ function formTarget(redirect: string): string {
   return /^https?:$/.test(u.protocol) ? u.origin : u.protocol;
 }
 
+const otherBrowser = (lang: Lang) => problem(lang, say(lang)("צריך להתחיל מחדש", "Please start again"), say(lang)("החיבור התחיל בדפדפן אחר, או שהדפדפן חוסם עוגיות. חזור לסוכן ה-AI ולחץ שוב על התחברות.", "This connection began in another browser, or cookies are blocked. Go back to your AI agent and press connect again."), 403);
 const expired = (lang: Lang) => problem(lang, say(lang)("עבר יותר מדי זמן", "This took too long"), say(lang)("חזור לסוכן ה-AI ולחץ שוב על התחברות.", "Go back to your AI agent and press connect again."));
 
 export async function finish(req: Request, env: Env): Promise<Response> {
@@ -214,6 +232,7 @@ export async function finish(req: Request, env: Env): Promise<Response> {
   const sealed = String(form.get("flow") ?? "");
   const flow = await open<Flow>(env, "flow", sealed);
   if (!flow) return expired(langOf(req));
+  if (!(await sameBrowser(req, flow.req))) return otherBrowser(flow.lang);
   const t = say(flow.lang);
   const link = readLaunchLink(String(form.get("link") ?? ""), flow.site.roots, flow.passport);
   if ("problem" in link) {

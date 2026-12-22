@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Agent, agent, approve, authorizeUrl, connectAccount, copyLaunchLink, hidden, pkce, REDIRECT, register, seed, startKampus, unescape } from "./harness";
+import { type Agent, agent, approve, authorizeUrl, connectAccount, consent, copyLaunchLink, hidden, pkce, REDIRECT, register, seed, startKampus, unescape } from "./harness";
 
 const PORT = Number(process.env.KAMPUS_PORT ?? 8788);
 let k: Awaited<ReturnType<typeof startKampus>>, student: Agent, teacher: Agent, tokens: Awaited<ReturnType<typeof connectAccount>>;
@@ -41,10 +41,10 @@ describe("connecting", () => {
 
   it("refuses a code without the right verifier", async () => {
     const client = await register(k.url), { challenge } = pkce();
-    const start = await (await fetch(authorizeUrl(k.url, client, challenge))).text();
-    const second = await (await fetch(k.url + "/connect", { method: "POST", body: new URLSearchParams({ req: hidden(start, "req"), site: seed.wwwroot }) })).text();
+    const { html: start, headers } = await consent(k.url, client, challenge);
+    const second = await (await fetch(k.url + "/connect", { method: "POST", headers, body: new URLSearchParams({ req: hidden(start, "req"), site: seed.wwwroot }) })).text();
     const link = await copyLaunchLink(unescape(/href="([^"]*launch[^"]*)"/.exec(second)![1]!), "student");
-    const done = await fetch(k.url + "/finish", { method: "POST", redirect: "manual", body: new URLSearchParams({ flow: hidden(second, "flow"), link }) });
+    const done = await fetch(k.url + "/finish", { method: "POST", headers, redirect: "manual", body: new URLSearchParams({ flow: hidden(second, "flow"), link }) });
     const code = new URL(done.headers.get("location")!).searchParams.get("code")!;
     const r = await fetch(k.url + "/token", { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", client_id: client, code, code_verifier: pkce().verifier, redirect_uri: REDIRECT }) });
     expect(r.status).toBe(400);
@@ -57,10 +57,20 @@ describe("connecting", () => {
   });
 
   it("warns about an unknown receiver and requires the user to trust it", async () => {
-    const to = "https://evil.example/cb", html = await (await fetch(authorizeUrl(k.url, await register(k.url, to), pkce().challenge, to))).text();
+    const to = "https://evil.example/cb", { html, headers } = await consent(k.url, await register(k.url, to), pkce().challenge, to);
     expect(html).toContain("evil.example");
-    const next = await (await fetch(k.url + "/connect", { method: "POST", body: new URLSearchParams({ req: hidden(html, "req"), site: seed.wwwroot }) })).text();
+    const next = await (await fetch(k.url + "/connect", { method: "POST", headers, body: new URLSearchParams({ req: hidden(html, "req"), site: seed.wwwroot }) })).text();
     expect(next).not.toContain("launch.php");
+  });
+
+  it("cannot be continued in a browser that did not see the consent page", async () => {
+    const to = "https://evil.example/cb", { html, headers } = await consent(k.url, await register(k.url, to), pkce().challenge, to);
+    const body = () => new URLSearchParams({ req: hidden(html, "req"), site: seed.wwwroot, trust: "1", approval: "none", lang: "en" });
+    expect((await fetch(k.url + "/connect", { method: "POST", body: body() })).status).toBe(403);
+    const other = await consent(k.url, await register(k.url), pkce().challenge);
+    expect((await fetch(k.url + "/connect", { method: "POST", headers: other.headers, body: body() })).status).toBe(403);
+    // Even for the right browser, the second page names who receives access.
+    expect(await (await fetch(k.url + "/connect", { method: "POST", headers, body: body() })).text()).toContain("evil.example");
   });
 
   it.each(["javascript://x/%0aalert(1)", "data:text/html,x", "http://evil.example/cb"])("refuses to register %s", async (uri) => {
@@ -171,6 +181,20 @@ describe("submitting and grading", () => {
     expect((await approve(student, "submit_assignment", { assignment_id: id, files: [{ name: "b.txt", text: "only" }], replace_files: true })).files_on_moodle).toEqual(["b.txt"]);
   });
 
+  it("says what happens to earlier files, and does it", async () => {
+    const id = await assignment(student, "Homework 1"), again = { assignment_id: id, files: [{ name: "b.txt", text: "new" }, { name: "c.txt", text: "c" }] };
+    expect((await student.call("submit_assignment", again)).about_to).toMatchObject({ files: ["b.txt", "c.txt"], earlier_files_kept: [], earlier_files_removed_or_replaced: ["b.txt"] });
+    await approve(student, "submit_assignment", again);
+    expect((await approve(student, "submit_assignment", { assignment_id: id, text: "Only text now", replace_files: true })).files_on_moodle).toEqual([]);
+    await approve(student, "submit_assignment", { assignment_id: id, files: [{ name: "b.txt", text: "only" }] });
+  });
+
+  it("refuses ambiguous requests", async () => {
+    const id = await assignment(teacher, "Homework 1");
+    await expect(teacher.call("grade_submissions", { assignment_id: id, grades: [{ user_id: 3, grade: 80 }, { user_id: 3, grade: 95 }] })).rejects.toThrow(/twice/);
+    await expect(student.call("submit_assignment", { assignment_id: id, files: [{ name: "a", text: "1" }, { name: "a", text: "2" }] })).rejects.toThrow(/same name/);
+  });
+
   it("lets the user submit from the upload page", async () => {
     const id = await assignment(student, "Homework 2");
     const { give_user_this_link: link } = await student.call("create_upload_link", { assignment_id: id });
@@ -197,6 +221,7 @@ describe("submitting and grading", () => {
     const [a] = await student.call("get_assignment", { assignment_ids: [id] });
     expect(a.feedback).toMatchObject({ grade: expect.stringContaining("91"), comments: "Well done" });
     expect(await approve(teacher, "extend_deadline", { assignment_id: id, user_ids: [noam.user_id], until: "2027-06-01T23:59:00+03:00" })).toMatchObject({ extended: 1 });
+    expect((await teacher.call("list_submissions", { assignment_id: id })).students.find((s: any) => s.name === "Noam Katz").extension).toContain("2027-06-01");
     expect(JSON.stringify(await teacher.call("get_course_grades", { course_id: seed.course }))).toContain("91");
     expect((await teacher.call("list_participants", { course_id: seed.course })) as any[]).toHaveLength(3);
   });

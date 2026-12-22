@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Env } from "../env";
+import { readJson } from "../read";
 
 export type SiteProblem = "bad_url" | "unreachable" | "not_moodle" | "mobile_off";
 export class SiteError extends Error {
@@ -46,12 +47,16 @@ export async function inspectSite(env: Env, input: string): Promise<SiteInfo> {
   } catch { throw new SiteError("unreachable"); }
   if (res.status >= 500) throw new SiteError("unreachable");
   let data: any;
-  try { data = (await res.json() as any)?.[0]?.data; } catch { throw new SiteError("not_moodle"); }
+  try { data = (await readJson(res, 1_000_000))?.[0]?.data; } catch { throw new SiteError("not_moodle"); }
   if (typeof data?.wwwroot !== "string") throw new SiteError("not_moodle");
   if (!Number(data.enablewebservices) || !Number(data.enablemobilewebservice)) throw new SiteError("mobile_off");
   // Moodle knows its own canonical address, and the login link's signature is computed from it.
   const root = normalizeSite(String(data.httpswwwroot || data.wwwroot), allowLocal);
-  return { root, roots: [...new Set([String(data.wwwroot), String(data.httpswwwroot || data.wwwroot)])], name: String(data.sitename || root) };
+  // The link's signature may be made from either spelling (http or https) of this same root. A root of any
+  // other site must not count, or a fake site could collect a link that a real Moodle signed.
+  const roots = [...new Set([String(data.wwwroot), String(data.httpswwwroot || data.wwwroot)])]
+    .filter((r) => { try { return normalizeSite(r, allowLocal) === root; } catch { return false; } });
+  return { root, roots, name: String(data.sitename || root) };
 }
 
 export function launchUrl(root: string, passport: string): string {

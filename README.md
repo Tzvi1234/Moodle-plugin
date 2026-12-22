@@ -45,3 +45,9 @@ node scripts/build-catalog.mjs older.json new.json
 
 ## Popular functions
 Kampus counts only the public name of each Moodle function it calls, with no user, site or arguments (`src/stats.ts`). Functions that turn out to be popular become named tools in a later version.
+
+## Known limits
+- One connection cannot be revoked from the server (see above).
+- An approval code can be reused for the identical request for 15 minutes.
+- Approvals in the chat rely on the agent asking honestly. The submission and quiz pages need a click, but an agent that controls a browser or a shell could make it.
+- Moodle returns the login link only to the official app's scheme by default, so the user has to copy it.

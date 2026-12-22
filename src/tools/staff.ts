@@ -18,15 +18,17 @@ export function staffTools(c: Context): void {
     description: "Everyone in an assignment: who submitted, when, and who still needs a grade.",
   }, async ({ assignment_id, only }) => {
     const a = await findAssignment(moodle, assignment_id);
-    const [people, subs] = await Promise.all([
+    const [people, subs, flags] = await Promise.all([
       moodle.call<any[]>("mod_assign_list_participants", { assignid: a.id, groupid: 0, filter: "", includeenrolments: false }),
       moodle.call("mod_assign_get_submissions", { assignmentids: [a.id] }),
+      moodle.call("mod_assign_get_user_flags", { assignmentids: [a.id] }).catch(() => null),
     ]);
+    const extension = new Map<number, number>((flags?.assignments?.[0]?.userflags ?? []).map((f: any) => [f.userid, Number(f.extensionduedate)]));
     const last = new Map<number, any>();
     for (const s of subs.assignments?.[0]?.submissions ?? []) if (!last.has(s.userid) || s.attemptnumber > last.get(s.userid).attemptnumber) last.set(s.userid, s);
     const rows = people.map((p) => {
-      const s = last.get(p.id);
-      return { user_id: p.id, name: p.fullname, submitted: !!p.submitted, when: s?.status === "submitted" ? c.when(s.timemodified) : null, late: s?.status === "submitted" && a.due > 0 && s.timemodified > a.due ? true : undefined, needs_grading: !!p.requiregrading, files: s ? readSubmission(s).files.length : 0 };
+      const s = last.get(p.id), due = extension.get(p.id) || a.due;
+      return { user_id: p.id, name: p.fullname, submitted: !!p.submitted, when: s?.status === "submitted" ? c.when(s.timemodified) : null, late: s?.status === "submitted" && due > 0 && s.timemodified > due ? true : undefined, extension: c.when(extension.get(p.id)) ?? undefined, needs_grading: !!p.requiregrading, files: s ? readSubmission(s).files.length : 0 };
     });
     return { assignment: a.name, due: c.when(a.due), max_grade: a.maxGrade, total: rows.length, submitted: rows.filter((r) => r.submitted).length, students: rows.filter((r) => (only === "all" ? true : only === "missing" ? !r.submitted : r.needs_grading)) };
   });
@@ -38,7 +40,7 @@ export function staffTools(c: Context): void {
     try {
       const s = await moodle.call("mod_assign_get_submission_status", { assignid: assignment_id, userid });
       const sub = readSubmission(s.lastattempt?.submission ?? s.lastattempt?.teamsubmission);
-      return { user_id: userid, status: sub.status, text: htmlToText(sub.text) || undefined, files: sub.files, grade: s.feedback ? htmlToText(s.feedback.gradefordisplay) : null, feedback: htmlToText(s.feedback?.plugins?.find((p: any) => p.type === "comments")?.editorfields?.[0]?.text) || undefined };
+      return { user_id: userid, status: sub.status, text: htmlToText(sub.text) || undefined, files: sub.files.map(({ name, url, size }) => ({ name, url, size })), grade: s.feedback ? htmlToText(s.feedback.gradefordisplay) : null, feedback: htmlToText(s.feedback?.plugins?.find((p: any) => p.type === "comments")?.editorfields?.[0]?.text) || undefined };
     } catch (e) { return { user_id: userid, error: errorText(e) }; }
   }));
 
@@ -49,6 +51,7 @@ export function staffTools(c: Context): void {
   }, async ({ approval_code, ...a }) => {
     const info = await findAssignment(moodle, a.assignment_id);
     if (info.maxGrade < 0) throw new MoodleError("scale", "This assignment is graded with a scale. Use call_function mod_assign_save_grade with the scale position");
+    if (new Set(a.grades.map((g) => g.user_id)).size !== a.grades.length) throw new MoodleError("twice", "The same student appears twice");
     const over = a.grades.find((g) => g.grade > info.maxGrade);
     if (over) throw new MoodleError("toohigh", `${over.grade} is above the maximum of ${info.maxGrade}`);
     const names = new Map((await moodle.call<any[]>("mod_assign_list_participants", { assignid: info.id, groupid: 0, filter: "", includeenrolments: false })).map((p) => [p.id, p.fullname]));

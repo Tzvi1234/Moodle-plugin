@@ -15,7 +15,13 @@ const BLOCKED = new Set([
   "tool_mobile_call_external_functions", // runs other functions inside, unseen by this policy
   "tool_mobile_get_autologin_key", "tool_mobile_get_tokens_for_qr_login", // log a browser in as the user
   "core_calendar_get_calendar_export_token", "tiny_premium_get_api_key", // return keys
+  "mod_lti_get_tool_launch_data", // a signed login to another system
 ]);
+
+// Labelled "read" by Moodle, but they send data out or run whatever a plugin decides.
+const NOT_READ = new Set(["tool_moodlenet_verify_webfinger", "tool_mobile_get_content"]);
+// An event with nothing else set is seen by its owner alone. groupid or courseid would share it.
+const OWN_EVENT = new Set(["name", "description", "format", "eventtype", "timestart", "timeduration", "repeats", "visible", "sequence"]);
 
 // Everything not listed here is sensitive, including functions a future Moodle or a plugin adds.
 const ROUTINE = [
@@ -29,12 +35,11 @@ export function levelOf(fn: string, args: Args = {}): Level {
   if (fn === "mod_quiz_process_attempt" && (truthy(args.finishattempt) || truthy(args.timeup))) return "page";
   if (fn === "core_calendar_create_calendar_events") {
     const events = Array.isArray(args.events) ? args.events : Object.values((args.events ?? {}) as object);
-    // "user" is Moodle's default type and is seen by its owner alone.
-    return events.length && events.every((e: any) => (e?.eventtype ?? "user") === "user" && !truthy(e?.courseid)) ? "routine" : "sensitive";
+    return events.length && events.every((e: any) => e && (e.eventtype ?? "user") === "user" && Object.keys(e).every((k) => OWN_EVENT.has(k))) ? "routine" : "sensitive";
   }
   if (ROUTINE.some((r) => r.test(fn)) && fn in catalog) return "routine";
   // A few functions are labelled "read" by Moodle although they write; the list above has caught those.
-  return catalog[fn]?.type === "read" ? "read" : "sensitive";
+  return catalog[fn]?.type === "read" && !NOT_READ.has(fn) ? "read" : "sensitive";
 }
 
 export type Decision = "run" | "ask" | "page" | "deny";

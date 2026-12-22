@@ -1,4 +1,5 @@
 import type { Connection } from "../env";
+import { readJson } from "../read";
 
 export class MoodleError extends Error {
   constructor(public code: string, message: string) { super(message); }
@@ -31,7 +32,9 @@ export function flatten(args: Args): [string, string][] {
   return out;
 }
 
-const SECRET_KEYS = new Set(["userprivateaccesskey", "privatetoken", "token", "wstoken", "autologinkey", "sesskey"]);
+const SECRET_KEYS = new Set(["userprivateaccesskey", "privatetoken", "token", "wstoken", "autologinkey", "sesskey",
+  // Shared secrets of activities, which Moodle shows to lecturers.
+  "password", "guestpassword", "resourcekey", "servicesalt"]);
 
 /** Removes credentials Moodle includes in ordinary answers, so they never reach an AI conversation. */
 export function redact<T>(value: T, token: string): T {
@@ -65,7 +68,7 @@ export class Moodle {
     ]);
     const res = await this.post("/webservice/rest/server.php", body);
     let data: any;
-    try { data = await res.json(); } catch { throw new MoodleError("badresponse", `Moodle answered with an unexpected page (HTTP ${res.status})`); }
+    try { data = await readJson(res, 20_000_000); } catch { throw new MoodleError("badresponse", `Moodle answered with an unexpected page (HTTP ${res.status})`); }
     if (data && typeof data === "object" && "exception" in data) {
       throw new MoodleError(String(data.errorcode ?? "error"), String(redact(data.message ?? data.errorcode ?? "Moodle error", this.conn.token)));
     }

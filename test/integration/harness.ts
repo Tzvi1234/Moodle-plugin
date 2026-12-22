@@ -60,13 +60,19 @@ export function pkce() {
 export const authorizeUrl = (kampus: string, client: string, challenge: string, redirect = REDIRECT) =>
   `${kampus}/authorize?` + new URLSearchParams({ response_type: "code", client_id: client, redirect_uri: redirect, state: "st&1", code_challenge: challenge, code_challenge_method: "S256", resource: kampus + "/mcp" });
 
+/** Opens the consent page and returns it with the cookie the browser would keep. */
+export async function consent(kampus: string, client: string, challenge: string, redirect = REDIRECT) {
+  const r = await fetch(authorizeUrl(kampus, client, challenge, redirect));
+  return { html: await r.text(), headers: { cookie: (r.headers.get("set-cookie") ?? "").split(";")[0]! } };
+}
+
 /** The whole connection as a person and an agent do it. Returns the token answer. */
 export async function connectAccount(kampus: string, username: string, prefs: Prefs = {}): Promise<{ access_token: string; refresh_token: string; expires_in: number; client: string }> {
   const client = await register(kampus), { verifier, challenge } = pkce();
-  const start = await (await fetch(authorizeUrl(kampus, client, challenge))).text();
-  const second = await (await fetch(kampus + "/connect", { method: "POST", body: new URLSearchParams({ req: hidden(start, "req"), lang: prefs.lang ?? "en", tz: "Asia/Jerusalem", site: seed.wwwroot + "/my/", role: prefs.role ?? "student", approval: prefs.approval ?? "sensitive" }) })).text();
+  const { html: start, headers } = await consent(kampus, client, challenge);
+  const second = await (await fetch(kampus + "/connect", { method: "POST", headers, body: new URLSearchParams({ req: hidden(start, "req"), lang: prefs.lang ?? "en", tz: "Asia/Jerusalem", site: seed.wwwroot + "/my/", role: prefs.role ?? "student", approval: prefs.approval ?? "sensitive" }) })).text();
   const link = await copyLaunchLink(unescape(/href="([^"]*launch\.php[^"]*|[^"]*launch&#46;php[^"]*)"/.exec(second)![1]!), username);
-  const done = await fetch(kampus + "/finish", { method: "POST", body: new URLSearchParams({ flow: hidden(second, "flow"), link }), redirect: "manual" });
+  const done = await fetch(kampus + "/finish", { method: "POST", headers, body: new URLSearchParams({ flow: hidden(second, "flow"), link }), redirect: "manual" });
   const to = new URL(done.headers.get("location")!);
   if (to.searchParams.get("state") !== "st&1" || to.searchParams.get("iss") !== kampus) throw new Error("bad redirect " + to.origin);
   const r = await fetch(kampus + "/token", { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", client_id: client, code: to.searchParams.get("code")!, code_verifier: verifier, redirect_uri: REDIRECT }) });

@@ -4,6 +4,7 @@ import { extract, MAX_FILE } from "../extract";
 import { htmlToText, textToHtml } from "../html";
 import { assignments, readSubmission } from "../moodle/assign";
 import { MoodleError } from "../moodle/client";
+import { readCapped } from "../read";
 import { type Context, errorText, pool } from "./context";
 
 const id = (d: string) => z.number().int().positive().describe(d);
@@ -18,8 +19,14 @@ export function studyTools(c: Context): void {
     course_id: x.id, name: x.fullname, short_name: x.shortname, progress: x.progress ?? undefined, starts: c.when(x.startdate), ends: c.when(x.enddate), last_access: c.when(x.lastaccess),
   }));
   const deadlines = async (days: number, back: number) => {
-    const data = await moodle.call("core_calendar_get_action_events_by_timesort", { timesortfrom: c.now() - back * 86400, timesortto: c.now() + days * 86400, limitnum: 50 });
-    return (data.events ?? []).map((e: any) => ({
+    // Moodle gives at most 50 at a time.
+    const events: any[] = [], range = { timesortfrom: c.now() - back * 86400, timesortto: c.now() + days * 86400, limitnum: 50 };
+    for (let page = 0; page < 10; page++) {
+      const got = (await moodle.call("core_calendar_get_action_events_by_timesort", { ...range, ...(events.length ? { aftereventid: events.at(-1).id } : {}) })).events ?? [];
+      events.push(...got);
+      if (got.length < 50) break;
+    }
+    return events.map((e: any) => ({
       what: e.name, type: e.modulename, course: e.course?.fullname, when: c.when(e.timesort), overdue: !!e.overdue || undefined, action: e.action?.name, cmid: e.instance, url: e.url,
     }));
   };
@@ -97,7 +104,7 @@ export function studyTools(c: Context): void {
         assignment_id: a.id, cmid: a.cmid, course: a.courseName, name: a.name, instructions: htmlToText(a.intro), attachments: a.attachments,
         opens: c.when(a.opens), due: c.when(last?.extensionduedate || a.due), closes: c.when(a.cutoff), max_grade: a.maxGrade,
         accepts: { text: a.acceptsText, files: a.acceptsFiles, max_files: a.maxFiles || undefined }, needs_final_submit: a.drafts, statement: a.statement,
-        my_submission: s.error ? s : last ? { status: sub.status, can_edit: last.canedit, text: htmlToText(sub.text) || undefined, files: sub.files, grading: last.gradingstatus } : undefined,
+        my_submission: s.error ? s : last ? { status: sub.status, can_edit: last.canedit, text: htmlToText(sub.text) || undefined, files: sub.files.map(({ name, url, size }) => ({ name, url, size })), grading: last.gradingstatus } : undefined,
         feedback: s.feedback ? { grade: htmlToText(s.feedback.gradefordisplay), graded: c.when(s.feedback.gradeddate), comments: htmlToText(s.feedback.plugins?.find((p: any) => p.type === "comments")?.editorfields?.[0]?.text) || undefined } : undefined,
       };
     });
@@ -139,14 +146,13 @@ export function studyTools(c: Context): void {
       const name = nameOf(url);
       try {
         const res = await moodle.file(url);
-        if (Number(res.headers.get("content-length") ?? 0) > MAX_FILE) { await res.body?.cancel(); throw new MoodleError("toolarge", "larger than 25 MB, use a download link"); }
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        const got = bytes.length > MAX_FILE ? { kind: "none" as const, reason: "larger than 25 MB" } : await extract(name, (res.headers.get("content-type") ?? "").split(";")[0]!, bytes);
+        const bytes = await readCapped(res, MAX_FILE);
+        const got = !bytes ? { kind: "none" as const, reason: "Larger than 25 MB" } : await extract(name, (res.headers.get("content-type") ?? "").split(";")[0]!, bytes);
         if (got.kind === "text") {
           const part = got.text.slice(offset, offset + each), end = offset + part.length;
           content.push({ type: "text", text: `=== ${name} ===\n${part}${end < got.text.length ? `\n[cut at ${end} of ${got.text.length} characters: call again with this URL and offset ${end}]` : ""}` });
-        } else if (got.kind === "image" && bytes.length <= 3_000_000) {
-          content.push({ type: "text", text: `=== ${name} ===` }, { type: "image", mimeType: got.mime, data: Buffer.from(bytes).toString("base64") });
+        } else if (got.kind === "image" && bytes!.length <= 3_000_000) {
+          content.push({ type: "text", text: `=== ${name} ===` }, { type: "image", mimeType: got.mime, data: Buffer.from(bytes!).toString("base64") });
         } else {
           content.push({ type: "text", text: `=== ${name} ===\n${got.kind === "none" ? got.reason : "Large image"}. Download link (15 minutes): ${await fileLink(c.env, c.origin, conn, url, name)}` });
         }

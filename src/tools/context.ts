@@ -76,7 +76,7 @@ export class Context {
   /** Moodle timestamps as the user's local time, or null for "not set". */
   when(ts: unknown): string | null {
     const n = Number(ts);
-    if (!n) return null;
+    if (!n || !Number.isFinite(n)) return null;
     const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
       timeZone: this.conn.tz, weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
     }).formatToParts(new Date(n * 1000)).map((x) => [x.type, x.value]));

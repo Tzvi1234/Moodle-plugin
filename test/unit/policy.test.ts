@@ -20,6 +20,10 @@ describe("which functions need approval", () => {
     ["mod_quiz_process_attempt", { timeup: 1 }, "page"],
     ["core_calendar_create_calendar_events", { events: [{ name: "x", eventtype: "user" }] }, "routine"],
     ["core_calendar_create_calendar_events", { events: [{ name: "x", eventtype: "course", courseid: 2 }] }, "sensitive"],
+    ["core_calendar_create_calendar_events", { events: [{ name: "x", eventtype: "user", groupid: 2 }] }, "sensitive"],
+    ["mod_lti_get_tool_launch_data", {}, "blocked"],
+    ["tool_moodlenet_verify_webfinger", {}, "sensitive"],
+    ["tool_mobile_get_content", {}, "sensitive"],
   ])("%s %j is %s", (fn, args, level) => expect(levelOf(fn, args)).toBe(level));
 
   it("follows the user's choice", () => {
