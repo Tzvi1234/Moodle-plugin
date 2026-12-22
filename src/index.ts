@@ -24,7 +24,7 @@ export default {
     } catch (e) {
       // The name only: messages could hold addresses or content.
       console.error("request failed", e instanceof Error ? e.name : "error");
-      return new Response("Something went wrong", { status: 500 });
+      return new Response("Something went wrong", { status: 500, headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
     }
   },
 } satisfies ExportedHandler<Env>;
@@ -52,7 +52,7 @@ async function route(req: Request, env: Env, path: string, base: string): Promis
     return new Response("Not found", { status: 404, headers: CORS });
   }
   if (get && path === "/authorize") return authorize(req, env, base);
-  if (post && path === "/connect") return connect(req, env, base);
+  if (post && path === "/connect") return connect(req, env);
   if (post && path === "/finish") return finish(req, env, base);
 
   const link = /^\/([fduq])\/([A-Za-z0-9_-]+)(?:\/(file|submit))?$/.exec(path);

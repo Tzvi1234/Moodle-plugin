@@ -9,7 +9,7 @@ export function homePage(lang: Lang, origin: string): Response {
   const paste = t("מדביקים את הכתובת ולוחצים על התחברות.", "Paste the address and press connect.");
   return page({
     lang, title: t("חיבור המודל לסוכן AI", "Connect Moodle to your AI agent"),
-    body: `<p><a href="/?lang=${lang === "he" ? "en" : "he"}">${lang === "he" ? "English" : "עברית"}</a></p>
+    body: `<p><a href="?lang=${lang === "he" ? "en" : "he"}">${lang === "he" ? "English" : "עברית"}</a></p>
 <h1>Kampus</h1>
 <p>${t("מחבר את המודל שלך לסוכן ה-AI שלך: קורסים, קבצים, מטלות, בחנים וציונים.", "Connects your Moodle to your AI agent: courses, files, assignments, quizzes and grades.")}</p>
 <h2><label for="a">${t("הכתובת להדבקה בסוכן", "The address to paste into your agent")}</label></h2>

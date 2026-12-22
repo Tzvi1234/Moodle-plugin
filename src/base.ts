@@ -13,12 +13,11 @@ export function placeOf(url: URL, env: Env): Place {
   const { pathname: path, origin } = url;
   if (env.PUBLIC_URL) {
     const base = env.PUBLIC_URL.replace(/\/+$/, ""), prefix = new URL(base).pathname.replace(/\/$/, "");
-    if (prefix) {
-      if (path === prefix || path.startsWith(prefix + "/")) return { base, path: path.slice(prefix.length) || "/" };
-      // RFC 8414 and RFC 9728 put the path of the issuer or resource after the well-known name.
-      const [, name, rest] = WELL_KNOWN.exec(path) ?? [];
-      if (rest === prefix || rest === prefix + "/mcp") return { base, path: `/.well-known/${name}${rest.slice(prefix.length)}` };
-    }
+    if (!prefix) return { base, path };
+    if (path === prefix || path.startsWith(prefix + "/")) return { base, path: path.slice(prefix.length) || "/" };
+    // RFC 8414 and RFC 9728 put the path of the issuer or resource after the well-known name.
+    const [, name, rest] = WELL_KNOWN.exec(path) ?? [];
+    if (rest === prefix || rest === prefix + "/mcp") return { base, path: `/.well-known/${name}${rest.slice(prefix.length)}` };
   }
   return { base: origin, path };
 }

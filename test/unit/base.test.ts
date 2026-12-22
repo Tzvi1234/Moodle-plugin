@@ -23,6 +23,12 @@ it("keeps its own address elsewhere", () => {
   expect(at("https://kampus.example/apps/kampus/mcp", { KAMPUS_KEY: "" })).toEqual({ base: "https://kampus.example", path: "/apps/kampus/mcp" });
 });
 
+it("may have a whole host as its public address, without sending visitors in circles", async () => {
+  const own = { ...env, PUBLIC_URL: "https://studio.example/" } as Env;
+  expect(at("https://kampus.example/mcp", own)).toEqual({ base: "https://studio.example", path: "/mcp" });
+  expect((await app.fetch(new Request("https://kampus.example/") as never, own)).status).toBe(200);
+});
+
 it("describes itself consistently, from the refusal to the sign-in address", async () => {
   const refused = await get("https://kampus.example/apps/kampus/mcp", { method: "POST" });
   expect(refused.status).toBe(401);
@@ -43,4 +49,20 @@ it("allows only the configured design host", async () => {
   const csp = async (e: object) => (await app.fetch(new Request("https://kampus.example/none") as never, { ...env, ...e })).headers.get("content-security-policy")!;
   expect(await csp({})).not.toContain("https:");
   expect(await csp({ DESIGN_URL: "https://studio.example/apps/kampus/assets/" })).toMatch(/font-src https:\/\/studio\.example; img-src https:\/\/studio\.example;/);
+});
+
+it("does not send an unknown address an error unseen, but tells a known agent", async () => {
+  for (const [to, status] of [["https://evil.example/x", 400], ["https://claude.ai/api/mcp/auth_callback", 303]] as const) {
+    const { client_id } = await (await get("https://kampus.example/register", { method: "POST", body: JSON.stringify({ client_name: "Claude", redirect_uris: [to] }) })).json() as any;
+    const r = await get("https://kampus.example/authorize?" + new URLSearchParams({ client_id, redirect_uri: to, response_type: "nothing" }));
+    expect(r.status).toBe(status);
+    expect(r.headers.get("location")?.startsWith(to) ?? false).toBe(status === 303);
+  }
+});
+
+it("treats any malformed key as an expired one", async () => {
+  for (const key of ["abcde", "x", "a".repeat(41)]) {
+    expect((await get("https://kampus.example/mcp", { method: "POST", headers: { authorization: "Bearer " + key } })).status).toBe(401);
+    expect((await get("https://kampus.example/f/" + key)).status).toBe(410);
+  }
 });

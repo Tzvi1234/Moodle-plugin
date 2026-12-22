@@ -25,6 +25,7 @@ button[disabled]{opacity:.5}
 .addr{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;margin:1rem 0}.addr bdi{overflow-wrap:anywhere}
 .demo b{color:#0645ad;text-decoration:underline;font-weight:400}.demo>i,.demo>p{display:none}
 bdi{unicode-bidi:isolate}
+body:not(.live) :is(.next[type=button],.copy){display:none}
 summary{cursor:pointer;font-weight:600;padding:.5rem 0}
 li{margin:.35rem 0;overflow-wrap:anywhere}
 `;
@@ -69,32 +70,37 @@ export function page({ lang, title, body, script, status = 200, kind = "plain" }
   });
 }
 
-/** One question of the connection. `next` is false where the step has its own way on. */
-export interface Step { title: string; body: string; room: string; next?: boolean }
+/** One question of the connection. `next` is the text of the button, or false where the step has its own way on. */
+export interface Step { title: string; body: string; room: string; next?: string | false }
 
 /** All steps are in the page, so without scripts it is one ordinary form. */
 export function steps(lang: Lang, list: Step[], first: number, total: number, after: string): string {
   const t = say(lang);
   return list.map((s, i) => `<section class="step" data-room="${s.room}"><div class="in"><h1 tabindex="-1">${s.title}</h1>
 ${s.body}
-${s.next === false ? "" : `<p class="go"><button${i < list.length - 1 ? ' type="button"' : ""} class="next">${t("הבא", "Next")}</button></p>`}</div><span class="door" data-room="${list[i + 1]?.room ?? after}" aria-hidden="true"></span></section>`).join("\n")
+${s.next === false ? "" : `<p class="go"><button${i < list.length - 1 ? ' type="button"' : ""} class="next">${s.next ?? t("הבא", "Next")}</button></p>`}</div><span class="door" data-room="${list[i + 1]?.room ?? after}" aria-hidden="true"></span></section>`).join("\n")
     + `<template id="bar"><button type="button" class="back" aria-label="${t("חזרה", "Back")}">${lang === "he" ? "→" : "←"}</button><p class="count"><b></b><progress max="${total}" aria-label="${t("התקדמות", "Progress")}"></progress></p></template><template id="at">${first}</template>`;
 }
 
 /** Shows one step at a time. The next room is seen through a door, and the page walks through it. */
 export const stepScript = (start: number) => `
 const S=[...document.querySelectorAll(".step")],Q=(s,n)=>(n||document).querySelector(s),first=+Q("#at").innerHTML,top_=Q(".top"),calm=matchMedia("(prefers-reduced-motion:reduce)").matches||!S[0].animate;
-top_.append(Q("#bar").content);const back=Q(".back"),bar=Q("progress");let at=${start},moving=false;
+top_.append(Q("#bar").content);const back=Q(".back"),bar=Q("progress");let at=${start},moving=false;document.body.classList.add("live");
+const inputs=(s)=>[...s.querySelectorAll("input,textarea")],far=()=>{const i=S.findIndex((s)=>!inputs(s).every((x)=>x.validity.valid));return i<0?S.length-1:i};
+// The browser's own Back goes one question back. Answers may be gone after a reload, so never past an unanswered one.
+if(history.state&&history.state.at>=0)at=Math.min(history.state.at,far());history.replaceState({at,d:(history.state||{}).d||0},"");
 const label=()=>{Q(".count b").textContent=(first+at)+"/"+bar.max;bar.value=first+at;back.style.visibility=at?"":"hidden";document.body.dataset.room=S[at].dataset.room};
 const shape=(n)=>{const b=n&&n.getBoundingClientRect(),r=b&&b.width/2;return b&&b.width?"inset("+Math.max(0,b.top)+"px "+(innerWidth-b.right)+"px "+Math.max(0,innerHeight-b.bottom)+"px "+b.left+"px round "+r+"px "+r+"px 0px 0px)":"inset(100% 50% 0px 50% round 200px 200px 0px 0px)"},open_="inset(0px 0px 0px 0px round 0px 0px 0px 0px)";
-async function go(n){if(moving||n===at||!S[n])return;const a=S[at],b=S[n],on=n>at;moving=true;const door=on?shape(Q(".door",a)):null;b.hidden=false;b.scrollTop=0;at=n;
+async function go(n,how="push"){if(moving||n===at||!S[n])return;const d=history.state.d;if(how==="push")history.pushState({at:n,d:d+1},"");if(how==="stay")history.replaceState({at:n,d},"");
+const a=S[at],b=S[n],on=n>at;moving=true;const door=on?shape(Q(".door",a)):null;b.hidden=false;b.scrollTop=0;at=n;
 if(!calm&&getComputedStyle(b).position==="fixed"){const e={duration:on?850:560,easing:"cubic-bezier(.65,0,.35,1)",fill:"both"},ends=on?[b,door,open_]:[a,open_,shape(Q(".door",b))];ends[0].style.zIndex=2;
 const run=[ends[0].animate([{clipPath:ends[1]},{clipPath:ends[2]}],e),Q(".in",on?b:a).animate(on?[{transform:"scale(.75)",opacity:0},{transform:"none",opacity:1}]:[{transform:"none",opacity:1},{transform:"scale(.75)",opacity:0}],e)];
 label();await Promise.all(run.map((x)=>x.finished)).catch(()=>{});a.hidden=true;run.forEach((x)=>x.cancel());ends[0].style.zIndex=""}else{a.hidden=true;label()}
 moving=false;Q("h1",b).focus({preventScroll:true})}
-const ready=()=>[...S[at].querySelectorAll("input,textarea")].every((x)=>x.reportValidity());
-const forward=()=>{if(ready())go(at+1)};
-S.forEach((s,i)=>{s.hidden=i!==at;const n=Q(".next[type=button]",s);if(n)n.onclick=forward});back.onclick=()=>go(at-1);label();
+const ready=()=>inputs(S[at]).every((x)=>x.reportValidity());
+const forward=()=>{if(!moving&&ready())go(at+1)};
+addEventListener("popstate",(e)=>{const n=Math.min(e.state?e.state.at:0,far()),then=()=>moving?setTimeout(then,60):go(n,"pop");then()});
+S.forEach((s,i)=>{s.hidden=i!==at;const n=Q(".next[type=button]",s);if(n)n.onclick=forward});back.onclick=()=>{if(moving)return;history.state.d?history.back():go(at-1,"stay")};label();
 for(const c of document.querySelectorAll(".copy"))c.onclick=async()=>{const u=c.dataset.url;try{await navigator.clipboard.writeText(u);c.textContent=c.dataset.done}catch(e){prompt("",u)}dispatchEvent(new Event("copied"))};
 `;
 

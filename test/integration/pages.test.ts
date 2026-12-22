@@ -50,6 +50,8 @@ it("connects in Hebrew, by copying the link", async () => {
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/connect.png", fullPage: true });
   await answer();
   const [moodle] = await Promise.all([page.waitForEvent("popup"), page.click("#open")]);
+  // Requests of Moodle's login page that end after a very fast login would undo it.
+  await moodle.waitForLoadState("networkidle");
   await moodle.fill("#username", "student2");
   await moodle.fill("#password", "student2");
   await moodle.click("#loginbtn");

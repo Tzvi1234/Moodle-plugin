@@ -45,7 +45,8 @@ export async function seal(env: Env, kind: Kind, value: unknown, ttlSeconds: num
 /** Returns the payload, or null when the value is forged, of another kind, or expired. */
 export async function open<T>(env: Env, kind: Kind, text: string | null | undefined): Promise<T | null> {
   if (!text || text.length > 16_000 || !/^[A-Za-z0-9_-]+$/.test(text)) return null;
-  const raw = fromB64url(text);
+  let raw: ReturnType<typeof fromB64url>;
+  try { raw = fromB64url(text); } catch { return null; }
   if (raw.length < 29) return null;
   for (const secret of secrets(env)) {
     try {

@@ -34,7 +34,9 @@ Two optional settings:
 | `PUBLIC_URL` | The address users see when another site passes requests on, such as `https://example.com/apps/kampus`. That site must forward `/apps/kampus/{mcp,authorize,connect,finish,token,register}`, `/apps/kampus/{f,d,u,q}/*`, `/.well-known/oauth-authorization-server/apps/kampus` and `/.well-known/oauth-protected-resource/apps/kampus/mcp`, with the path unchanged. The app's own address keeps working. |
 | `DESIGN_URL` | A folder with an `app.css` that is loaded on top of the plain look. That host may then also supply fonts and pictures. |
 
-The connect page asks one question at a time; without scripts it is one ordinary form. On Node, `src/node.ts` refuses to connect to private network addresses.
+The connect page asks one question at a time; without scripts it is one ordinary form.
+
+On Node, `src/node.ts` refuses to connect to private network addresses.
 
 ## Development
 ```sh
