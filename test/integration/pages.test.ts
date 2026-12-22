@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { readFileSync } from "node:fs";
 import { unzipSync, strFromU8 } from "fflate";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { type Agent, agent, approve, authorizeUrl, connectAccount, pkce, register, seed, startKampus } from "./harness";
+import { type Agent, agent, approve, authorizeUrl, connectAccount, copyLaunchLink, pkce, register, seed, startKampus } from "./harness";
 
 // Playwright is not a dependency of this project; the test uses the one on the machine.
 const { chromium } = createRequire(process.env.PLAYWRIGHT_FROM ?? import.meta.url)("playwright") as any;
@@ -43,19 +43,48 @@ it("connects in Hebrew, by copying the link", async () => {
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/connect.png", fullPage: true });
   await page.fill("#site", seed.wwwroot);
   await page.click("button");
-  const [moodle] = await Promise.all([page.waitForEvent("popup"), page.click("text=פתח את המודל")]);
+  const [moodle] = await Promise.all([page.waitForEvent("popup"), page.click("#open")]);
   await moodle.fill("#username", "student2");
   await moodle.fill("#password", "student2");
   await moodle.click("#loginbtn");
+  await moodle.waitForSelector("#launchapp", { timeout: 15_000 }).catch(() => { throw new Error("no link at " + moodle.url()); });
   const link = await moodle.getAttribute("#launchapp", "href");
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/link.png", fullPage: true });
-  await page.fill("#link", "לחצו כאן");
-  await page.click("text=חבר >> nth=-1");
-  expect(await page.textContent("[role=alert]")).toContain("זה לא הקישור הנכון");
-  await page.fill("#link", link);
-  await page.click("form button:not([type=button])");
+  // Copying the link's text by mistake sends nothing by itself.
+  const foreign = "moodlemobile://token=" + btoa(`${"0".repeat(32)}:::${"a".repeat(32)}`);
+  await page.evaluate("navigator.clipboard.writeText('Click here')");
+  await page.evaluate("dispatchEvent(new Event('focus'))");
+  await page.waitForTimeout(300);
+  expect(await page.inputValue("#link")).toBe("");
+  // Nor does a key that belongs to something else, or half a link.
+  await page.evaluate(`navigator.clipboard.writeText(${JSON.stringify(foreign)})`);
+  await page.evaluate("dispatchEvent(new Event('focus'))");
+  await page.fill("#link", link.slice(0, 60));
+  await page.waitForTimeout(300);
+  expect(await page.inputValue("#link")).toBe(link.slice(0, 60));
+  // Copying the link and coming back is enough: it connects.
+  await page.evaluate(`navigator.clipboard.writeText(${JSON.stringify(link)})`);
+  await Promise.all([page.waitForSelector("text=המודל אושר"), page.evaluate("dispatchEvent(new Event('focus'))")]);
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/done.png", fullPage: true });
   await page.waitForSelector("text=back in the agent");
   expect(page.url()).toMatch(/\/callback\?code=/);
+  app.close();
+});
+
+it("explains a wrong link, and connects when the right one is pasted", async () => {
+  const app = createServer((_, res) => res.end("back in the agent")).listen(0);
+  const redirect = `http://localhost:${(app.address() as AddressInfo).port}/callback`;
+  await page.goto(authorizeUrl(k.url, await register(k.url), pkce().challenge, redirect));
+  await page.fill("#site", seed.wwwroot);
+  await page.click("button");
+  const launch = await page.getAttribute("#open", "href");
+  for (const [wrong, says] of [["לחצו כאן", "אולי הועתק הטקסט"], [launch, "זו הכתובת של העמוד"]]) {
+    await page.fill("#link", wrong);
+    await page.click("form button:not([type=button])");
+    await page.waitForSelector(`text=${says}`);
+  }
+  await page.fill("#link", await copyLaunchLink(await page.getAttribute("#open", "href"), "student2"));
+  await page.waitForSelector("text=back in the agent");
   app.close();
 });
 

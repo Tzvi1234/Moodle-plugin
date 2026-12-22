@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Agent, agent, approve, authorizeUrl, connectAccount, consent, copyLaunchLink, hidden, pkce, REDIRECT, register, seed, startKampus, unescape } from "./harness";
+import { type Agent, agent, approve, authorizeUrl, connectAccount, consent, copyLaunchLink, hidden, pkce, REDIRECT, register, returnAddress, seed, startKampus, unescape } from "./harness";
 
 const PORT = Number(process.env.KAMPUS_PORT ?? 8788);
 let k: Awaited<ReturnType<typeof startKampus>>, student: Agent, teacher: Agent, tokens: Awaited<ReturnType<typeof connectAccount>>;
@@ -45,7 +45,7 @@ describe("connecting", () => {
     const second = await (await fetch(k.url + "/connect", { method: "POST", headers, body: new URLSearchParams({ req: hidden(start, "req"), site: seed.wwwroot }) })).text();
     const link = await copyLaunchLink(unescape(/href="([^"]*launch[^"]*)"/.exec(second)![1]!), "student");
     const done = await fetch(k.url + "/finish", { method: "POST", headers, redirect: "manual", body: new URLSearchParams({ flow: hidden(second, "flow"), link }) });
-    const code = new URL(done.headers.get("location")!).searchParams.get("code")!;
+    const code = new URL(returnAddress(await done.text())).searchParams.get("code")!;
     const r = await fetch(k.url + "/token", { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", client_id: client, code, code_verifier: pkce().verifier, redirect_uri: REDIRECT }) });
     expect(r.status).toBe(400);
   });

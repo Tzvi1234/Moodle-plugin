@@ -1,9 +1,9 @@
 import type { Approval, Connection, Env, Lang, Role } from "./env";
-import { esc, langOf, page, problem, say } from "./page";
+import { esc, js, langOf, page, problem, say } from "./page";
 import { now, open, seal, sha256 } from "./seal";
 import { Moodle, MoodleError } from "./moodle/client";
 import { count } from "./stats";
-import { inspectSite, launchUrl, readLaunchLink, SiteError, type SiteInfo } from "./moodle/site";
+import { inspectSite, launchUrl, linkSignatures, readLaunchLink, SiteError, type SiteInfo } from "./moodle/site";
 
 /**
  * OAuth 2.1 for public clients (authorization code + PKCE), with nothing stored on the server:
@@ -115,7 +115,7 @@ export async function authorize(req: Request, env: Env): Promise<Response> {
   if (!client || !redirectAllowed(client.uris, redirect)) {
     return problem(lang, t("הקישור לא תקין", "This link is not valid"), t("חזור לסוכן ה-AI ונסה להתחבר שוב.", "Go back to your AI agent and try to connect again."));
   }
-  const fail = (error: string) => back(redirect, { error, state: q.get("state"), iss: url.origin });
+  const fail = (error: string) => new Response(null, { status: 303, headers: { location: withParams(redirect, { error, state: q.get("state"), iss: url.origin }), "cache-control": "no-store", "referrer-policy": "no-referrer" } });
   if (q.get("response_type") !== "code") return fail("unsupported_response_type");
   if (q.get("code_challenge_method") !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(q.get("code_challenge") ?? "")) return fail("invalid_request");
   const resource = q.get("resource") ?? url.origin + "/mcp";
@@ -194,34 +194,50 @@ export async function connect(req: Request, env: Env): Promise<Response> {
     req: request, site, passport: crypto.randomUUID().replaceAll("-", ""), lang, tz,
     role: pick(form.get("role"), ROLES), approval: pick(form.get("approval"), APPROVALS),
   };
-  return linkPage(await seal(env, "flow", flow, 1800), flow);
+  return linkPage(req, await seal(env, "flow", flow, 1800), flow);
 }
 
-function linkPage(sealed: string, flow: Flow, error?: string): Response {
-  const { lang } = flow, t = say(lang);
+function linkPage(req: Request, sealed: string, flow: Flow, error?: string): Response {
+  const { lang } = flow, t = say(lang), agent = req.headers.get("user-agent") ?? "";
+  const launch = launchUrl(flow.site.root, flow.passport), outside = regularBrowser(launch, agent), inApp = isInApp(agent);
+  const copy = /iPhone|iPad/.test(agent) ? t("לחיצה ארוכה על הקישור, ואז <b>״העתק קישור״</b>.", "Long-press the link, then <b>Copy Link</b>.")
+    : /Android/.test(agent) ? t("לחיצה ארוכה על הקישור, ואז <b>״העתקת כתובת הקישור״</b>.", "Long-press the link, then <b>Copy link address</b>.")
+      : t("קליק ימני על הקישור, ואז <b>״העתקת כתובת הקישור״</b>. במק: Control ולחיצה.", "Right-click the link, then <b>Copy link address</b>. On a Mac: Control-click.");
   const body = `
 <h1>${t("עכשיו מביאים את המפתח מהמודל", "Now get your key from Moodle")}</h1>
 <p>${t("המודל", "Moodle")}: <b><bdi>${esc(flow.site.name)}</bdi></b> (<bdi>${esc(new URL(flow.site.root).host)}</bdi>)<br>${t("מי יקבל גישה", "Who will get access")}: <b><bdi>${esc(audience(flow.req).label)}</bdi></b></p>
 ${error ? `<div class="e" role="alert">${esc(error)}</div>` : ""}
 <ol>
-<li><a class="b" href="${esc(launchUrl(flow.site.root, flow.passport))}" target="_blank" rel="noopener noreferrer">${t("פתח את המודל", "Open Moodle")}</a><br>${t("אם צריך, התחבר כרגיל. בסוף יופיע עמוד עם קישור אחד.", "Log in as usual if asked. You will reach a page with a single link.")}</li>
-<li>${t("לחיצה ארוכה על הקישור (במחשב: קליק ימני), ואז <b>העתקת כתובת הקישור</b>. לא ללחוץ עליו רגיל.", "Long-press the link (on a computer: right-click) and choose <b>Copy link address</b>. Do not open it.")}</li>
-<li>${t("חזור לכאן והדבק:", "Come back here and paste:")}</li>
+<li>${inApp ? `${t("הדפדפן של האפליקציה הזו לא מאפשר להעתיק קישורים, אז המודל ייפתח בדפדפן הרגיל. אל תסגור את העמוד הזה.", "This app's browser cannot copy links, so Moodle will open in your regular browser. Keep this page open.")}<br>` : ""}<a class="b" id="open" href="${esc(inApp && outside ? outside : launch)}"${inApp && outside ? "" : ' target="_blank" rel="noopener noreferrer"'}>${t("פתח את המודל", "Open Moodle")}</a><br>${t("אם צריך, התחבר כרגיל.", "Log in as usual if asked.")}</li>
+<li>${t("יופיע עמוד עם קישור כזה. לא לוחצים עליו רגיל, כי הוא מיועד לאפליקציה:", "A page with a link like this appears. Do not click it normally, it is meant for the app:")}<br><span class="k">${t("לחצו כאן אם האפליקציה לא נפתחת אוטומטית", "Click here if the app does not open automatically")}</span></li>
+<li>${copy} ${t("המפתח מסתתר בתוך הקישור, אז לא מעתיקים את הטקסט שלו. אם קופצת שאלה אם לפתוח את Moodle, לוחצים ביטול.", "The key is hidden inside the link, so do not copy its text. If you are asked whether to open Moodle, press Cancel.")}</li>
+<li>${t("חזור לכאן. אם הדפדפן ישאל, אשר לו לקרוא את מה שהעתקת, והשאר יקרה לבד. אם לא קורה כלום, לחץ על ״הדבק״.", "Come back here. If the browser asks, allow it to read what you copied and the rest happens by itself. If nothing happens, press “Paste”.")}</li>
 </ol>
-<form method="post" action="/finish"><input type="hidden" name="flow" value="${sealed}">
+<form id="form" method="post" action="/finish"><input type="hidden" name="flow" value="${sealed}">
 <label for="link">${t("הקישור שהעתקת", "The link you copied")}</label>
 <textarea id="link" name="link" dir="ltr" rows="3" required maxlength="2000" autocomplete="off" spellcheck="false" placeholder="moodlemobile://token=..."></textarea>
-<p><button type="button" id="paste" hidden>${t("הדבק", "Paste")}</button> <button>${t("חבר", "Connect")}</button></p></form>
-<h2>${t("נפתחה אפליקציית מודל במקום העמוד?", "Did the Moodle app open instead?")}</h2>
-<p>${t("סגור את האפליקציה וחזור לדפדפן: העמוד עם הקישור עדיין שם. אם לא, עשה את השלב הזה במחשב.", "Close the app and return to the browser: the page with the link is still there. If not, do this step on a computer.")}</p>`;
-  const script = `const p=document.getElementById("paste"),l=document.getElementById("link");
-if(navigator.clipboard&&navigator.clipboard.readText){p.hidden=false;p.onclick=async()=>{try{l.value=await navigator.clipboard.readText()}catch(e){l.focus()}}}`;
-  return page({ lang, title: t("חיבור למודל", "Connect Moodle"), body, script, status: error ? 400 : 200, formTo: formTarget(flow.req.redirect) });
-}
-
-function formTarget(redirect: string): string {
-  const u = new URL(redirect);
-  return /^https?:$/.test(u.protocol) ? u.origin : u.protocol;
+<p><button type="button" id="paste" hidden>${t("הדבק", "Paste")}</button> <button>${t("חבר", "Connect")}</button> <span id="state" role="status"></span></p></form>
+<h2>${t("לא רואים את הקישור?", "Do you not see the link?")}</h2>
+<ul>
+<li>${t("הגעת לעמוד הבית של המודל או לעמוד אחר: אתה כבר מחובר, אז חזור לכאן ולחץ שוב על ״פתח את המודל״.", "You reached the Moodle home page or another page: you are logged in now, so come back here and press “Open Moodle” again.")}</li>
+${outside ? `<li>${t("העמוד נפתח בתוך אפליקציה (וואטסאפ, אינסטגרם) ואי אפשר להעתיק:", "This opened inside an app (WhatsApp, Instagram) and you cannot copy:")} <a href="${esc(outside)}">${t("פתח את המודל בדפדפן הרגיל", "open Moodle in your regular browser")}</a>. ${t("אם זה לא עובד,", "If that does not work,")} <button type="button" id="address" data-url="${esc(launch)}">${t("העתק את כתובת המודל", "copy the Moodle address")}</button> ${t("והדבק אותה בדפדפן. אחרי שהעתקת שם את הקישור, חזור לכאן והדבק אותו.", "and paste it in your browser. After copying the link there, return here and paste it.")}</li>
+` : ""}<li>${t("נפתחה אפליקציית מודל: סגור אותה וחזור לדפדפן, העמוד אמור עדיין להיות שם. אם היא ממשיכה לקפוץ, הכי פשוט לעשות את החיבור במחשב.", "The Moodle app opened: close it and return to the browser, the page should still be there. If it keeps opening, the easiest way is to connect on a computer.")}</li>
+</ul>`;
+  // The clipboard is looked at only after Moodle was opened from here, and leaves the page only if it holds
+  // the complete link of this very attempt.
+  const script = `const $=(i)=>document.getElementById(i),l=$("link"),f=$("form"),clip=navigator.clipboard&&navigator.clipboard.readText;
+let opened=false,sent=false;
+const mine=(s)=>{try{const p=atob(decodeURIComponent(s.split("://token=")[1])).split(":::");return ${js(linkSignatures(flow.site.roots, flow.passport))}.includes(p[0])&&/^[A-Za-z0-9]{32,}$/.test(p[1])}catch(e){return false}};
+const take=(s)=>{s=s.trim();if(sent||!mine(s))return false;l.value=s;f.requestSubmit();return true};
+f.onsubmit=()=>{sent=true;$("state").textContent=${js(t("מתחבר…", "Connecting…"))}};
+const a=$("address");if(a)a.onclick=async()=>{opened=true;try{await navigator.clipboard.writeText(a.dataset.url);a.textContent=${js(t("הועתק", "Copied"))}}catch(e){prompt("",a.dataset.url)}};
+$("open").onclick=()=>{opened=true};
+l.oninput=()=>take(l.value);
+if(clip){$("paste").hidden=false;$("paste").onclick=async()=>{try{const s=await navigator.clipboard.readText();if(!take(s))l.value=s}catch(e){l.focus()}}}
+const look=async()=>{if(!clip||!opened||sent||document.visibilityState!=="visible")return;try{take(await navigator.clipboard.readText())}catch(e){}};
+addEventListener("focus",look);document.addEventListener("visibilitychange",look);
+addEventListener("pageshow",(e)=>{if(e.persisted){sent=false;$("state").textContent=""}});`;
+  return page({ lang, title: t("חיבור למודל", "Connect Moodle"), body, script, status: error ? 400 : 200 });
 }
 
 const otherBrowser = (lang: Lang) => problem(lang, say(lang)("צריך להתחיל מחדש", "Please start again"), say(lang)("החיבור התחיל בדפדפן אחר, או שהדפדפן חוסם עוגיות. חזור לסוכן ה-AI ולחץ שוב על התחברות.", "This connection began in another browser, or cookies are blocked. Go back to your AI agent and press connect again."), 403);
@@ -236,8 +252,11 @@ export async function finish(req: Request, env: Env): Promise<Response> {
   const t = say(flow.lang);
   const link = readLaunchLink(String(form.get("link") ?? ""), flow.site.roots, flow.passport);
   if ("problem" in link) {
-    return linkPage(sealed, flow, link.problem === "not_a_link"
-      ? t("זה לא הקישור הנכון. צריך את הכתובת של הקישור עצמו, והיא מתחילה ב-moodlemobile://token=", "That is not the right link. Copy the address of the link itself; it starts with moodlemobile://token=")
+    const typed = String(form.get("link") ?? "").trim();
+    return linkPage(req, sealed, flow, /^https?:/i.test(typed)
+      ? t("זו הכתובת של העמוד. צריך את הכתובת של הקישור שבתוך העמוד.", "That is the address of the page. You need the address of the link inside the page.")
+      : link.problem === "not_a_link"
+      ? t("זה לא הקישור הנכון. אולי הועתק הטקסט שלו. צריך את הכתובת של הקישור, והיא מתחילה ב-moodlemobile://token=", "That is not the right link. Perhaps its text was copied. Copy the address of the link itself; it starts with moodlemobile://token=")
       : t("הקישור הזה מניסיון חיבור אחר. לחץ שוב על ״פתח את המודל״ והעתק את הקישור החדש.", "That link belongs to another attempt. Press “Open Moodle” again and copy the new link."));
   }
   let userid: number;
@@ -246,20 +265,46 @@ export async function finish(req: Request, env: Env): Promise<Response> {
     userid = Number((await moodle.call("core_webservice_get_site_info")).userid);
   } catch (e) {
     if (!(e instanceof MoodleError)) throw e;
-    return linkPage(sealed, flow, t("המודל לא קיבל את המפתח: ", "Moodle did not accept the key: ") + e.message);
+    return linkPage(req, sealed, flow, t("המודל לא קיבל את המפתח: ", "Moodle did not accept the key: ") + e.message);
   }
   const conn: Connection = {
     site: flow.site.root, token: link.token, userid, role: flow.role, approval: flow.approval, lang: flow.lang, tz: flow.tz,
     ends: now() + CONNECTION_TTL,
   };
   const code: Code = { conn, client: flow.req.client, redirect: flow.req.redirect, challenge: flow.req.challenge };
-  return back(flow.req.redirect, { code: await seal(env, "code", code, 60), state: flow.req.state, iss: new URL(req.url).origin });
+  const to = withParams(flow.req.redirect, { code: await seal(env, "code", code, 60), state: flow.req.state, iss: new URL(req.url).origin });
+  return donePage(flow, to);
 }
 
-function back(redirect: string, params: Record<string, string | null>): Response {
+/** Apps such as WhatsApp open links in a browser of their own, where a link cannot be copied. */
+export const isInApp = (agent: string) => /\bwv\b|WhatsApp|FBAN|FBAV|FB_IAB|Instagram/.test(agent) || (/iPhone|iPad/.test(agent) && !/Safari\//.test(agent));
+
+/** An address that leaves such an app for the phone's own browser. The clipboard is shared, so the user can paste on return. */
+export function regularBrowser(url: string, agent: string): string | null {
+  if (!url.startsWith("https://")) return null;
+  if (/Android/.test(agent)) return `intent://${url.slice(8)}#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${encodeURIComponent(url)};end`;
+  return /iPhone|iPad/.test(agent) ? `x-safari-${url}` : null;
+}
+
+/** Says that it worked, then returns to the agent by itself. The agent receives the connection only on that return. */
+function donePage(flow: Flow, to: string): Response {
+  const t = say(flow.lang), agent = `<bdi>${esc(audience(flow.req).label)}</bdi>`;
+  return page({
+    lang: flow.lang, title: t("המודל מחובר", "Moodle is connected"),
+    body: `<h1>${t("המודל אושר", "Moodle is approved")} ✓</h1>
+<p id="now" role="status">${t(`מחזירים אותך ל-${agent} כדי לסיים.`, `Returning you to ${agent} to finish.`)}</p>
+<p id="after" hidden>${t(`אם ${agent} כבר נפתח ומחובר, אפשר לסגור את החלון הזה, וגם את המודל.`, `If ${agent} has opened and is connected, you can close this window and the Moodle one.`)}</p>
+<p><a class="b" id="go" href="${esc(to)}" rel="noreferrer">${t("חזרה לסוכן", "Back to the agent")}</a></p>
+<p class="n">${t("החיבור נשמר אצל הסוכן עד 90 יום, ולא צריך לעשות את זה שוב בכל שיחה.", "The agent keeps the connection for up to 90 days. There is no need to repeat this for every chat.")}</p>`,
+    script: `setTimeout(()=>{location.href=document.getElementById("go").href},900);
+setTimeout(()=>{document.getElementById("now").hidden=true;document.getElementById("after").hidden=false},4000);`,
+  });
+}
+
+function withParams(redirect: string, params: Record<string, string | null>): string {
   const u = new URL(redirect);
   for (const [k, v] of Object.entries(params)) if (v !== null) u.searchParams.set(k, v);
-  return new Response(null, { status: 303, headers: { location: u.href, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+  return u.href;
 }
 
 // ---------- tokens ----------
