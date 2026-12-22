@@ -23,6 +23,13 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await browser?.close(); k?.stop(); });
 
+/** Answers the three questions of the first page, in order. */
+async function answer() {
+  await page.fill("#site", seed.wwwroot);
+  for (const n of [0, 1, 2]) await page.click(`.step:nth-of-type(${n + 1}) .next`);
+  await page.waitForSelector("#link", { state: "attached" });
+}
+
 it("explains how to connect and copies the address", async () => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: k.url });
   await page.goto(k.url);
@@ -41,13 +48,14 @@ it("connects in Hebrew, by copying the link", async () => {
   await page.goto(authorizeUrl(k.url, await register(k.url), pkce().challenge, redirect));
   expect(await page.getAttribute("html", "dir")).toBe("rtl");
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/connect.png", fullPage: true });
-  await page.fill("#site", seed.wwwroot);
-  await page.click("button");
+  await answer();
   const [moodle] = await Promise.all([page.waitForEvent("popup"), page.click("#open")]);
+  // Requests of Moodle's login page that end after a very fast login would undo it.
+  await moodle.waitForLoadState("networkidle");
   await moodle.fill("#username", "student2");
   await moodle.fill("#password", "student2");
   await moodle.click("#loginbtn");
-  await moodle.waitForSelector("#launchapp", { timeout: 15_000 }).catch(() => { throw new Error("no link at " + moodle.url()); });
+  await moodle.waitForSelector("#launchapp", { timeout: 40_000 }).catch(() => { throw new Error("no link at " + moodle.url()); });
   const link = await moodle.getAttribute("#launchapp", "href");
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/link.png", fullPage: true });
   // Copying the link's text by mistake sends nothing by itself.
@@ -75,12 +83,12 @@ it("explains a wrong link, and connects when the right one is pasted", async () 
   const app = createServer((_, res) => res.end("back in the agent")).listen(0);
   const redirect = `http://localhost:${(app.address() as AddressInfo).port}/callback`;
   await page.goto(authorizeUrl(k.url, await register(k.url), pkce().challenge, redirect));
-  await page.fill("#site", seed.wwwroot);
-  await page.click("button");
+  await answer();
   const launch = await page.getAttribute("#open", "href");
+  await page.click(".step:nth-of-type(1) .next");
   for (const [wrong, says] of [["לחצו כאן", "אולי הועתק הטקסט"], [launch, "זו הכתובת של העמוד"]]) {
     await page.fill("#link", wrong);
-    await page.click("form button:not([type=button])");
+    await page.click(".send");
     await page.waitForSelector(`text=${says}`);
   }
   await page.fill("#link", await copyLaunchLink(await page.getAttribute("#open", "href"), "student2"));

@@ -29,7 +29,7 @@ export const uploadLink = async (env: Env, origin: string, c: Access, user?: Upl
 export const finishLink = async (env: Env, origin: string, c: Access, x: Omit<FinishLink, "a">) =>
   `${origin}/q/${await seal(env, "finish", { a: access(c), ...x } satisfies FinishLink, PAGE_TTL)}`;
 
-const gone = (lang: Lang) => problem(lang, say(lang)("הקישור פג", "This link has expired"), say(lang)("בקש מהסוכן קישור חדש.", "Ask your agent for a new one."), 410);
+const gone = (lang: Lang) => problem(lang, say(lang)("הקישור פג", "This link has expired"), say(lang)("אפשר לבקש מהסוכן קישור חדש.", "Ask your agent for a new one."), 410);
 const moodleOf = (env: Env, a: Access) => new Moodle(a, (fn) => count(env, fn));
 
 export interface CourseFile { cmid: number; module: string; section: string; name: string; path: string; size: number; url: string }
@@ -65,14 +65,13 @@ export async function download(req: Request, env: Env, sealed: string): Promise<
   return new Response(res.body, { headers });
 }
 
-export async function bundlePage(req: Request, env: Env, sealed: string): Promise<Response> {
+export async function bundlePage(req: Request, env: Env, sealed: string, base: string): Promise<Response> {
   const link = await open<BundleLink>(env, "bundle", sealed);
   if (!link) return gone(langOf(req));
   const { lang } = link.a, t = say(lang);
   let files: CourseFile[];
   try { files = await courseFiles(moodleOf(env, link.a), link.course, link.cmids); } catch (e) { return failed(lang, e); }
-  const origin = new URL(req.url).origin;
-  const items = await Promise.all(files.map(async (f) => ({ ...f, href: await fileLink(env, origin, link.a, f.url, f.name) })));
+  const items = await Promise.all(files.map(async (f) => ({ ...f, href: await fileLink(env, base, link.a, f.url, f.name) })));
   const total = files.reduce((s, f) => s + f.size, 0);
   const zipNames = uniquePaths(files);
   const body = `<h1><bdi>${esc(link.title)}</bdi></h1>
@@ -82,7 +81,7 @@ ${files.length > 1 && total < 500e6 ? `<p><button id="all">${t("הורד הכו�
   const script = `const F=${js(items.map((f, i) => [f.href, zipNames[i]]))};${ZIP}
 const b=document.getElementById("all"),s=document.getElementById("s");
 if(b)b.onclick=async()=>{b.disabled=true;try{const parts=[];let i=0;for(const [u,n] of F){s.textContent=(++i)+" / "+F.length;const r=await fetch(u);if(!r.ok)throw 0;parts.push([n,new Uint8Array(await r.arrayBuffer())])}
-const a=document.createElement("a");a.href=URL.createObjectURL(zip(parts));a.download=${js(link.title.replace(/[\\/:*?"<>|]/g, " ").trim() + ".zip")};a.click();s.textContent=""}catch(e){s.textContent=${js(t("משהו נכשל. נסה להוריד את הקבצים אחד אחד.", "Something failed. Try the files one by one."))}}b.disabled=false}`;
+const a=document.createElement("a");a.href=URL.createObjectURL(zip(parts));a.download=${js(link.title.replace(/[\\/:*?"<>|]/g, " ").trim() + ".zip")};a.click();s.textContent=""}catch(e){s.textContent=${js(t("משהו נכשל. אפשר להוריד את הקבצים אחד אחד.", "Something failed. Try the files one by one."))}}b.disabled=false}`;
   return page({ lang, title: link.title, body, script });
 }
 
@@ -118,9 +117,9 @@ export async function uploadPage(req: Request, env: Env, sealed: string): Promis
   const link = await open<UploadLink>(env, "upload", sealed);
   if (!link) return gone(langOf(req));
   const { lang } = link.a, t = say(lang), u = link.user;
-  if (!u) return problem(lang, t("כתובת לסוכנים", "An address for agents"), t("לכאן סוכן מעלה קבצים בעצמו. בקש ממנו קישור להגשה.", "Agents send files here themselves. Ask yours for a submission link."), 405);
+  if (!u) return problem(lang, t("כתובת לסוכנים", "An address for agents"), t("לכאן סוכן מעלה קבצים בעצמו. אפשר לבקש ממנו קישור להגשה.", "Agents send files here themselves. Ask yours for a submission link."), 405);
   const body = `<h1>${t("הגשת מטלה", "Submit assignment")}</h1><p><b><bdi>${esc(u.name)}</bdi></b></p>
-<label for="f">${t("בחר קבצים (עד 25MB לקובץ)", "Choose files (up to 25 MB each)")}</label><p><input id="f" type="file" multiple></p>
+<label for="f">${t("בוחרים קבצים (עד 25MB לקובץ)", "Choose files (up to 25 MB each)")}</label><p><input id="f" type="file" multiple></p>
 ${u.statement ? `<label class="o"><input id="a" type="checkbox"> <bdi>${esc(u.statement)}</bdi></label>` : ""}
 <p><button id="go">${t("הגש", "Submit")}</button></p><p id="s" role="status"></p>`;
   const script = `const g=document.getElementById("go"),f=document.getElementById("f"),a=document.getElementById("a"),s=document.getElementById("s"),base=location.pathname;
@@ -169,7 +168,7 @@ export async function finishPage(req: Request, env: Env, sealed: string): Promis
     return page({ lang, title: t("הבוחן הוגש", "Quiz submitted"), body: `<h1>${t("הבוחן הוגש", "Quiz submitted")}</h1><p>${t("אפשר לחזור לסוכן ולבקש את התוצאות.", "Go back to your agent and ask for the results.")}</p>` });
   }
   const body = `<h1>${t("להגיש את הבוחן?", "Submit this quiz?")}</h1><p><b><bdi>${esc(link.quiz)}</bdi></b></p><p>${esc(link.answered)}</p>
-${link.graded ? `<div class="e">${t("לבוחן הזה יש ציון. בדוק שהתשובות שלך ושהשימוש ב-AI מותר בקורס. האחריות עליך.", "This quiz is graded. Make sure the answers are yours and that using AI is allowed in this course. You are responsible for it.")}</div>` : ""}
+${link.graded ? `<div class="e">${t("לבוחן הזה יש ציון. בדקו שהתשובות שלכם ושהשימוש ב־AI מותר בקורס. האחריות עליכם.", "This quiz is graded. Make sure the answers are yours and that using AI is allowed in this course. You are responsible for it.")}</div>` : ""}
 <p>${t("אחרי ההגשה אי אפשר לשנות תשובות.", "Answers cannot be changed after submitting.")}</p><form method="post"><button>${t("הגש את הבוחן", "Submit the quiz")}</button></form>`;
   return page({ lang, title: t("הגשת בוחן", "Submit quiz"), body });
 }
