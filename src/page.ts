@@ -17,6 +17,7 @@ button[disabled]{opacity:.5}
 .e{border:2px solid #c22;border-radius:6px;padding:.75rem 1rem;margin:1rem 0}
 .n{color:GrayText;font-size:.95rem}
 bdi{unicode-bidi:isolate}
+summary{cursor:pointer;font-weight:600;padding:.5rem 0}
 li{margin:.35rem 0;overflow-wrap:anywhere}
 `;
 
