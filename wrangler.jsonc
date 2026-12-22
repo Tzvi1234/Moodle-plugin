@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kampus",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
+  // Request URLs hold short-lived sealed links, so request logging stays off.
+  "observability": { "enabled": false },
+  // Anonymous counters: function name only. See src/stats.ts.
+  "analytics_engine_datasets": [{ "binding": "STATS", "dataset": "kampus_functions" }]
+  // Secret: KAMPUS_KEY (openssl rand -base64 32). To rotate: "new,old".
+}
