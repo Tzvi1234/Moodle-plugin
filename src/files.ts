@@ -65,14 +65,13 @@ export async function download(req: Request, env: Env, sealed: string): Promise<
   return new Response(res.body, { headers });
 }
 
-export async function bundlePage(req: Request, env: Env, sealed: string): Promise<Response> {
+export async function bundlePage(req: Request, env: Env, sealed: string, base: string): Promise<Response> {
   const link = await open<BundleLink>(env, "bundle", sealed);
   if (!link) return gone(langOf(req));
   const { lang } = link.a, t = say(lang);
   let files: CourseFile[];
   try { files = await courseFiles(moodleOf(env, link.a), link.course, link.cmids); } catch (e) { return failed(lang, e); }
-  const origin = new URL(req.url).origin;
-  const items = await Promise.all(files.map(async (f) => ({ ...f, href: await fileLink(env, origin, link.a, f.url, f.name) })));
+  const items = await Promise.all(files.map(async (f) => ({ ...f, href: await fileLink(env, base, link.a, f.url, f.name) })));
   const total = files.reduce((s, f) => s + f.size, 0);
   const zipNames = uniquePaths(files);
   const body = `<h1><bdi>${esc(link.title)}</bdi></h1>

@@ -8,7 +8,7 @@ import type { Env } from "./env";
 import app from "./index";
 
 /** Runs Kampus on Node.js: Vercel, or any server behind an HTTPS proxy. */
-const env: Env = { KAMPUS_KEY: process.env.KAMPUS_KEY ?? "", DEV_ALLOW_LOCAL: process.env.DEV_ALLOW_LOCAL };
+const env: Env = { KAMPUS_KEY: process.env.KAMPUS_KEY ?? "", DEV_ALLOW_LOCAL: process.env.DEV_ALLOW_LOCAL, PUBLIC_URL: process.env.PUBLIC_URL, DESIGN_URL: process.env.DESIGN_URL };
 
 const inside = new BlockList();
 for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 3]] as const) inside.addSubnet(net, bits, "ipv4");

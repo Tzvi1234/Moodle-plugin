@@ -14,9 +14,9 @@ When an answer says approval_required, nothing has happened yet: show the user w
 Answer in the user's language and give dates as shown, in their time zone.`;
 
 /** Stateless: each request builds its server from the connection inside the access token. */
-export async function mcp(req: Request, env: Env, conn: Connection): Promise<Response> {
+export async function mcp(req: Request, env: Env, conn: Connection, base: string): Promise<Response> {
   const server = new McpServer({ name: "kampus", title: "Kampus", version: "0.1.0" }, { instructions: INSTRUCTIONS });
-  const context = new Context(server, env, conn, new URL(req.url).origin);
+  const context = new Context(server, env, conn, base);
   studyTools(context);
   studentTools(context);
   staffTools(context);

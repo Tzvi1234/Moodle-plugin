@@ -4,6 +4,10 @@ export interface Env {
   STATS?: AnalyticsEngineDataset;
   /** "1" only in local development: permits http://localhost Moodle sites. */
   DEV_ALLOW_LOCAL?: string;
+  /** Where users reach Kampus when another site passes requests on, such as https://example.com/apps/kampus */
+  PUBLIC_URL?: string;
+  /** Folder with the app.css of a design. Without it the pages keep their plain look. */
+  DESIGN_URL?: string;
 }
 
 export type Role = "student" | "grader" | "teacher";

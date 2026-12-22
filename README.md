@@ -2,7 +2,7 @@
 
 Connects AI agents (Claude, ChatGPT, Grok, Meta Muse, Manus and any other MCP client) to a student's or lecturer's own Moodle. One remote MCP server, any Moodle site that allows the official mobile app.
 
-**Status:** stages 1-4 of the plan (connection, reading, writing, staff tools) work locally against Moodle 4.5 and 5.2. Not deployed yet; the pages have a placeholder look until the design is ready.
+**Status:** stages 1-4 of the plan (connection, reading, writing, staff tools) work locally against Moodle 4.5 and 5.2. A trial runs on Vercel.
 
 ## How it works
 1. The user adds `https://<host>/mcp` to their agent, which opens the connect page (OAuth 2.1, PKCE, dynamic registration).
@@ -25,7 +25,16 @@ Connects AI agents (Claude, ChatGPT, Grok, Meta Muse, Manus and any other MCP cl
 - **Cloudflare Workers**: `wrangler.jsonc`, `npm run build`.
 - **Any server with Node 22+**: the same handler behind an HTTPS proxy that sets `X-Forwarded-Proto` and `X-Forwarded-Host`.
 
-All need the secret `KAMPUS_KEY` (`openssl rand -base64 32`). On Node, `src/node.ts` refuses to connect to private network addresses.
+All need the secret `KAMPUS_KEY` (`openssl rand -base64 32`).
+
+Two optional settings:
+
+| Setting | What it does |
+|---|---|
+| `PUBLIC_URL` | The address users see when another site passes requests on, such as `https://example.com/apps/kampus`. That site must forward `/apps/kampus/{mcp,authorize,connect,finish,token,register}`, `/apps/kampus/{f,d,u,q}/*`, `/.well-known/oauth-authorization-server/apps/kampus` and `/.well-known/oauth-protected-resource/apps/kampus/mcp`, with the path unchanged. The app's own address keeps working. |
+| `DESIGN_URL` | A folder with an `app.css` that is loaded on top of the plain look. That host may then also supply fonts and pictures. |
+
+The connect page asks one question at a time; without scripts it is one ordinary form. On Node, `src/node.ts` refuses to connect to private network addresses.
 
 ## Development
 ```sh
