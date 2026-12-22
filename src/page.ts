@@ -37,10 +37,9 @@ export const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => `&
 /** Text for the current language. */
 export const say = (lang: Lang) => (he: string, en: string) => (lang === "he" ? he : en);
 
+/** Hebrew unless asked otherwise. Many of our users keep their browser in English, so its language says little. */
 export function langOf(req: Request): Lang {
-  const q = new URL(req.url).searchParams.get("lang");
-  if (q === "he" || q === "en") return q;
-  return /^\s*(he|iw)\b/i.test(req.headers.get("accept-language") ?? "") ? "he" : "en";
+  return new URL(req.url).searchParams.get("lang") === "en" ? "en" : "he";
 }
 
 /** Set once per process from the configuration: where the stylesheet, fonts and pictures of the design are. */
