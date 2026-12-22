@@ -20,22 +20,20 @@
     return Promise.resolve(KD.enter(flow, from)).then(function () { root.classList.add('hz-held'); busy = false; $('h2', steps[at]).focus({ preventScroll: true }); });
   };
   K.close = function () { if (busy || flow.hidden) return; busy = true; root.classList.remove('hz-held'); return Promise.resolve(KD.leave(flow, opener)).then(function () { flow.hidden = true; $('main').inert = false; $$('.hz-dock, .hz-bar').forEach(function (n) { n.inert = false; }); busy = false; if (opener) opener.focus({ preventScroll: true }); HTZ.read(); }); };
-  function label(b, t) { $('span', b).textContent = t; }
-  function reset() { label($('#copyA'), 'להעתיק את הכתובת'); $('#copyA').removeAttribute('data-done'); label($('#openM'), phone ? 'להעתיק את הכתובת' : 'לפתוח את המודל'); $('#openM').removeAttribute('data-done'); label($('#paste'), 'להדביק ולסיים'); $('#paste').disabled = false; }
+  function reset() { $$('.k-copy', flow).forEach(function (b) { b.textContent = 'העתקה'; }); $('#paste').textContent = 'להדביק ולסיים'; $('#paste').disabled = false; $('[data-n="0"] [data-next]', flow).disabled = true; choose('role', 'סטודנט/ית'); choose('ask', 'בפעולות רגישות'); }
+  function choose(key, v) { K.answers[key] = v; $$('[data-pick="' + key + '"]', flow).forEach(function (x) { x.setAttribute('aria-pressed', x.getAttribute('data-v') === v ? 'true' : 'false'); }); if (key === 'agent') { names(); $('[data-n="0"] [data-next]', flow).disabled = false; } }
   $('#openP').textContent = phone ? 'מעתיקים את הכתובת ומדביקים אותה בכרום או בספארי. ככה האפליקציה של מודל לא קופצת.' : 'המודל נפתח בלשונית חדשה. מתחברים כרגיל, ומשאירים את העמוד הזה פתוח.';
   $('#keyP').textContent = phone ? 'במודל מופיע קישור. לחיצה ארוכה עליו, ואז העתקת הכתובת שלו.' : 'במודל מופיע קישור. קליק ימני עליו, ואז העתקת הכתובת שלו.'; $('#openA').hidden = !phone;
-  function twoTap(b, text, act) { b.addEventListener('click', function () { if (b.hasAttribute('data-done')) return K.next(); Promise.resolve(act()).catch(function () {}).then(function () { b.setAttribute('data-done', ''); label(b, text); HTZ.buzz(14); }); }); }
-  var copy = function (id) { return function () { return navigator.clipboard ? navigator.clipboard.writeText($(id).textContent.trim()) : null; }; };
-  twoTap($('#copyA'), 'הועתק. להמשיך', copy('#addr')); twoTap($('#openM'), phone ? 'הועתק. להמשיך' : 'התחברתי. להמשיך', phone ? copy('#openA') : function () { });
-  function answer(key, text, b) { K.answers[key] = text; if (key === 'agent') names(); busy = true; return Promise.resolve(KD.picked ? KD.picked(key, text, b) : wait(260)).then(function () { busy = false; return K.next(); }); }
+  $$('.k-copy', flow).forEach(function (b) { b.addEventListener('click', function () { Promise.resolve(navigator.clipboard ? navigator.clipboard.writeText($('p', b.parentNode).textContent.trim()) : null).catch(function () {}).then(function () { b.textContent = 'הועתק'; HTZ.buzz(14); }); }); }); $('#openM').hidden = phone;
+  function answer(key, text, b) { choose(key, text); busy = true; return Promise.resolve(KD.picked ? KD.picked(key, text, b) : null).then(function () { busy = false; }); }
   flow.addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b || busy) return;
-    if (b.matches('[data-shut]')) return K.close(); if (b.matches('[data-prev]')) return show(at - 1);
-    if (b.hasAttribute('data-pick')) { $$('button', b.parentNode).forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); HTZ.buzz(6); answer(b.getAttribute('data-pick'), b.getAttribute('data-v'), b); }
+    if (b.matches('[data-shut]')) return K.close(); if (b.matches('[data-prev]')) return show(at - 1); if (b.hasAttribute('data-next')) return K.next();
+    if (b.hasAttribute('data-pick')) { HTZ.buzz(6); answer(b.getAttribute('data-pick'), b.getAttribute('data-v'), b); }
     if (b.hasAttribute('data-site')) { $('#site').value = b.getAttribute('data-site'); HTZ.fault($('#site'), ''); $('#site').focus(); }
   });
-  $('#siteF').addEventListener('submit', function (e) { e.preventDefault(); if (busy) return; var i = $('#site'), v = i.value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, ''); if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(v)) { HTZ.fault(i, v ? 'זו לא כתובת של אתר. מעתיקים אותה מהדפדפן, מתוך המודל' : 'צריך את הכתובת של המודל'); return i.focus(); } answer('site', v, i); });
-  $('#paste').addEventListener('click', function () { if (busy) return; label(this, 'מתחבר'); this.disabled = true; wait(1100).then(K.next); });
+  $('#siteF').addEventListener('submit', function (e) { e.preventDefault(); if (busy) return; var i = $('#site'), v = i.value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, ''); if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(v)) { HTZ.fault(i, v ? 'זו לא כתובת של אתר. מעתיקים אותה מהדפדפן, מתוך המודל' : 'צריך את הכתובת של המודל'); return i.focus(); } answer('site', v, i).then(K.next); });
+  $('#paste').addEventListener('click', function () { if (busy) return; this.textContent = 'מתחבר'; this.disabled = true; wait(1100).then(K.next); });
   document.addEventListener('keydown', function (e) { if (flow.hidden) return; if (e.key === 'Escape') { e.stopPropagation(); K.close(); } if (e.key === 'Tab') { var g = $$('button, input', flow).filter(function (n) { return n.offsetHeight && !n.disabled && getComputedStyle(n).visibility !== 'hidden'; }), a = e.shiftKey ? g[0] : g[g.length - 1]; if (document.activeElement === a) { e.preventDefault(); (e.shiftKey ? g[g.length - 1] : g[0]).focus(); } } }, true);
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-connect]'); if (b && !e.defaultPrevented) K.open(b, b.getAttribute('data-connect')); });
   /* the sample chat */

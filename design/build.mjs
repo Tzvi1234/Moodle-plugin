@@ -8,16 +8,16 @@ const read = (f) => fs.readFileSync(path.join(here, f), "utf8");
 const agents = [["Claude", "claude"], ["ChatGPT", "chatgpt"], ["Muse", "muse"], ["Grok", "grok"], ["Manus", "manus"]].map(([name, f]) => ({ name, svg: read(`logos/${f}.svg`).replace(/<title>.*?<\/title>/, "").replace("<svg ", '<svg aria-hidden="true" ') }));
 const ag = (a) => `<span class="k-ag">${a.svg}</span>`;
 const opt = (key, list, one) => `<div class="hz-options${one ? " hz-options--one" : ""}">${list.map(([ic, v, s]) => `<button type="button" aria-pressed="false" data-pick="${key}" data-v="${v}"><span class="hz-plate" data-ic="${ic}"></span><span>${v}${s ? `<small>${s}</small>` : ""}</span></button>`).join("")}</div>`;
-const send = (id, text, type = "button") => `<button class="hz-slide hz-send" type="${type}"${id ? ` id="${id}"` : ""}><i></i><span>${text}</span><span class="hz-chev"></span></button>`;
+const next = (text = "הבא", more = "data-next") => `<button class="k-btn" type="button" ${more}>${text}</button>`;
 const steps = [
-  `<h2 tabindex="-1">לאיזה סוכן מתחברים?</h2><div class="k-agents">${agents.map((a) => `<button type="button" data-pick="agent" data-v="${a.name}">${ag(a)}<span dir="ltr">${a.name}</span></button>`).join("")}</div>`,
-  `<h2 tabindex="-1">מדביקים כתובת אחת אצל <span data-agent-name dir="ltr"></span></h2><p id="where"></p><p class="k-addr" id="addr">https://kampus-moodle.vercel.app/mcp</p>${send("copyA", "להעתיק את הכתובת")}`,
-  `<h2 tabindex="-1">איפה המודל שלכם?</h2><form class="k-site" id="siteF" novalidate><div class="hz-line"><span class="hz-plate" data-ic="book"></span><label for="site">כתובת המודל</label><input id="site" name="site" inputmode="url" autocomplete="url" autocapitalize="none" spellcheck="false" placeholder=" "></div><div class="hz-pick"><button type="button" data-site="moodle.jct.ac.il">מכון לב</button></div>${send("", "להמשיך", "submit")}</form>`,
-  `<h2 tabindex="-1">מה התפקיד שלכם?</h2>${opt("role", [["book", "סטודנט/ית"], ["edit", "בודק/ת"], ["user", "מרצה"]], 1)}`,
-  `<h2 tabindex="-1">מתי הסוכן שואל אתכם קודם?</h2>${opt("ask", [["bell", "בפעולות רגישות", "הגשה, בוחן, הודעה ומחיקה. מומלץ"], ["check", "בכל שינוי", "גם בדברים קטנים"], ["eye", "רק קורא", "לא יכול לשנות כלום"], ["flow", "אף פעם", "סיום בוחן תמיד דורש לחיצה שלכם"]])}`,
-  `<h2 tabindex="-1">פותחים את המודל</h2><p id="openP"></p><p class="k-addr" id="openA">moodle.jct.ac.il/admin/tool/mobile/launch.php</p>${send("openM", "להעתיק את הכתובת")}`,
-  `<h2 tabindex="-1">מעתיקים את הקישור</h2><p id="keyP"></p><div class="k-demo" aria-hidden="true"><p>moodle.jct.ac.il</p><b>לחצו כאן אם האפליקציה לא נפתחת אוטומטית</b><ul><li>פתיחה בכרטיסייה חדשה</li><li>העתקת כתובת הקישור</li></ul><i></i></div>${send("paste", "להדביק ולסיים")}`,
-  `<h2 tabindex="-1">המודל מחובר</h2><p>חוזרים אל <span data-agent-name dir="ltr"></span> ושואלים מה יש להגיש השבוע. החיבור נשמר עד 90 יום.</p><button type="button" class="hz-btn" data-shut><i></i><span>לחזור לסוכן</span></button>`,
+  `<h2 tabindex="-1">לאיזה סוכן מתחברים?</h2><div class="k-agents">${agents.map((a) => `<button type="button" data-pick="agent" data-v="${a.name}">${ag(a)}<span dir="ltr">${a.name}</span></button>`).join("")}<button type="button" data-pick="agent" data-v="הסוכן"><span class="k-ag" data-ic="bot"></span><span>סוכן אחר</span></button></div>${next("הבא", "data-next disabled")}`,
+  `<h2 tabindex="-1">מדביקים כתובת אחת אצל <span data-agent-name dir="ltr"></span></h2><p id="where"></p><div class="k-addr"><p id="addr">https://htz-studios.com/apps/kampus/mcp</p><button type="button" class="k-copy" id="copyA">העתקה</button></div>${next()}`,
+  `<h2 tabindex="-1">איפה המודל שלכם?</h2><form class="k-site" id="siteF" novalidate><div class="hz-line"><span class="hz-plate" data-ic="book"></span><label for="site">כתובת המודל</label><input id="site" name="site" inputmode="url" autocomplete="url" autocapitalize="none" spellcheck="false" placeholder=" "></div><div class="hz-pick"><button type="button" data-site="moodle.jct.ac.il">מכון לב</button></div><button class="k-btn" type="submit">הבא</button></form>`,
+  `<h2 tabindex="-1">מה התפקיד שלכם?</h2>${opt("role", [["book", "סטודנט/ית"], ["edit", "בודק/ת"], ["user", "מרצה"]], 1)}${next()}`,
+  `<h2 tabindex="-1">מתי הסוכן שואל אתכם קודם?</h2>${opt("ask", [["bell", "בפעולות רגישות", "הגשה, בוחן, הודעה ומחיקה. מומלץ"], ["check", "בכל שינוי", "גם בדברים קטנים"], ["eye", "רק קורא", "לא יכול לשנות כלום"], ["flow", "אף פעם", "סיום בוחן תמיד דורש לחיצה שלכם"]])}${next()}`,
+  `<h2 tabindex="-1">פותחים את המודל</h2><p id="openP"></p><div class="k-addr" id="openA"><p>moodle.jct.ac.il/admin/tool/mobile/launch.php</p><button type="button" class="k-copy" id="copyM">העתקה</button></div><button type="button" class="k-btn k-btn--line" id="openM">לפתוח את המודל</button>${next()}`,
+  `<h2 tabindex="-1">מעתיקים את הקישור</h2><p id="keyP"></p><div class="k-demo" aria-hidden="true"><p>moodle.jct.ac.il</p><b>לחצו כאן אם האפליקציה לא נפתחת אוטומטית</b><ul><li>פתיחה בכרטיסייה חדשה</li><li>העתקת כתובת הקישור</li></ul><i></i></div>${next("להדביק ולסיים", 'id="paste"')}`,
+  `<h2 tabindex="-1">המודל מחובר</h2><p>חוזרים אל <span data-agent-name dir="ltr"></span> ושואלים מה יש להגיש השבוע. החיבור נשמר עד 90 יום.</p><button type="button" class="k-btn" data-shut>לחזור לסוכן</button>`,
 ];
 const flow = (grounds, extra = "", inner = () => "") => `<div class="k-flow" id="flow" role="dialog" aria-modal="true" aria-label="חיבור המודל לסוכן" hidden>
 <div class="k-top"><button type="button" data-prev aria-label="חזרה" hidden><i data-ic="ar"></i></button><p class="k-count"><b></b><i></i></p><button type="button" data-shut aria-label="סגירה"><i data-ic="x"></i></button></div>
@@ -53,7 +53,7 @@ for (const id of ["gate", "card", "line"]) {
 ${menu}
 <main>${d.main.replaceAll("{{mark}}", mark)}</main>
 <footer class="hz-foot"><div class="k-by"><span class="k-name" dir="ltr">${mark}Kampus</span><a class="hz-by" href="https://htz-studios.com"><span>נבנה ב־</span><span class="hz-logo" role="img" aria-label="H.T.Z Studios"></span></a></div><p class="k-foot">השמות והלוגואים של הסוכנים ושל Moodle שייכים לבעליהם. Kampus אינו קשור אליהם.</p></footer>
-<div class="hz-dock"><button type="button" class="hz-slide" data-connect=""><i></i><span>לחבר את הסוכן</span><span class="hz-chev"></span></button></div>
+${d.dock === false ? "" : `<div class="hz-dock"><button type="button" class="hz-slide" data-connect=""><i></i><span>לחבר את הסוכן</span><span class="hz-chev"></span></button></div>`}
 ${d.flow.replaceAll("{{mark}}", mark)}
 </body>
 </html>
