@@ -11,7 +11,9 @@ export const seed = JSON.parse(readFileSync(process.env.MOODLE_SEED!, "utf8")) a
 
 export async function startKampus(port: number): Promise<{ url: string; stop: () => void; log: () => string }> {
   let out = "";
-  const child: ChildProcess = spawn("npx", ["wrangler", "dev", "--port", String(port), "--inspector-port", "0", "--persist-to", mkdtempSync(join(tmpdir(), "kampus-")), "--var", `KAMPUS_KEY:${randomBytes(32).toString("base64")}`, "--var", "DEV_ALLOW_LOCAL:1"], { detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CI: "1" } });
+  const key = randomBytes(32).toString("base64");
+  // KAMPUS_RUNTIME=node tests the Vercel build (npm run build:vercel first) instead of the Worker.
+  const child: ChildProcess = process.env.KAMPUS_RUNTIME === "node" ? spawn("node", ["test/integration/node-server.mjs", String(port)], { detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, KAMPUS_KEY: key, DEV_ALLOW_LOCAL: "1" } }) : spawn("npx", ["wrangler", "dev", "--port", String(port), "--inspector-port", "0", "--persist-to", mkdtempSync(join(tmpdir(), "kampus-")), "--var", `KAMPUS_KEY:${key}`, "--var", "DEV_ALLOW_LOCAL:1"], { detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CI: "1" } });
   child.stdout!.on("data", (d) => (out += d)); child.stderr!.on("data", (d) => (out += d));
   const url = `http://localhost:${port}`;
   for (let i = 0; i < 120; i++) {
