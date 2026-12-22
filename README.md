@@ -51,6 +51,9 @@ php scripts/dump-functions.php /path/to/moodle > new.json
 node scripts/build-catalog.mjs older.json new.json
 ```
 
+## Logs
+Only the step and its status, such as `token 200` or `mcp 401`, to find where a connection stops. No address, user, client or content.
+
 ## Popular functions
 Kampus counts only the public name of each Moodle function it calls, with no user, site or arguments (`src/stats.ts`). Functions that turn out to be popular become named tools in a later version.
 
