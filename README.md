@@ -20,6 +20,13 @@ Connects AI agents (Claude, ChatGPT, Grok, Meta Muse, Manus and any other MCP cl
 | Catalog of Moodle functions | `src/moodle/catalog.json` |
 | Guide for agents (also a Claude skill) | `skills/kampus/SKILL.md` |
 
+## Where it runs
+- **Vercel** (the current trial): `vercel.json` runs `npm run build:vercel`, which bundles `src/node.ts` into one function. Vercel limits a request to 4.5 MB, so larger files cannot be uploaded through it.
+- **Cloudflare Workers**: `wrangler.jsonc`, `npm run build`.
+- **Any server with Node 22+**: the same handler behind an HTTPS proxy that sets `X-Forwarded-Proto` and `X-Forwarded-Host`.
+
+All need the secret `KAMPUS_KEY` (`openssl rand -base64 32`). On Node, `src/node.ts` refuses to connect to private network addresses.
+
 ## Development
 ```sh
 npm install
@@ -35,6 +42,7 @@ export PHPUNIT_AUTOLOAD=/path/to/vendor/autoload.php
 export PLAYWRIGHT_FROM="$(npm root -g)/x.js"   # where Playwright is installed
 php -S localhost:8405 -t /path/to/moodle       # PHP_CLI_SERVER_WORKERS=6; for 5.x serve its public/ folder
 test/moodle/run.sh /path/to/moodle m405 8405 /path/to/data 9405
+npm run build:vercel && KAMPUS_RUNTIME=node test/moodle/run.sh ...   # the same tests on the Vercel build
 ```
 
 ### Updating the function catalog
