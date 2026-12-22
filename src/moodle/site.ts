@@ -66,6 +66,9 @@ export function launchUrl(root: string, passport: string): string {
 
 export type LinkProblem = "not_a_link" | "wrong_link";
 
+/** What a link made by this attempt starts with. */
+export const linkSignatures = (roots: string[], passport: string) => roots.map((r) => createHash("md5").update(r + passport).digest("hex"));
+
 /**
  * Reads the token out of the moodlemobile:// link. The link carries md5(site root + passport), which
  * proves it was created by this very connection attempt and not taken from another page or person.
@@ -79,6 +82,6 @@ export function readLaunchLink(text: string, roots: string[], passport: string):
   } catch { return { problem: "not_a_link" }; }
   const [signature, token] = parts;
   if (!token || !/^[A-Za-z0-9]{16,128}$/.test(token)) return { problem: "not_a_link" };
-  const valid = roots.some((r) => createHash("md5").update(r + passport).digest("hex") === signature);
+  const valid = linkSignatures(roots, passport).includes(signature!);
   return valid ? { token } : { problem: "wrong_link" };
 }

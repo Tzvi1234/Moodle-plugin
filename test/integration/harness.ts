@@ -36,6 +36,9 @@ class Browser {
 export const unescape = (s: string) => s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)).replace(/&amp;/g, "&");
 export const hidden = (html: string, name: string) => new RegExp(`name="${name}" value="([^"]*)"`).exec(html)![1]!;
 
+/** Where the success page sends the user back to. */
+export const returnAddress = (html: string) => unescape(/id="go" href="([^"]+)"/.exec(html)![1]!);
+
 /** What the user does in Moodle: log in, open the launch address, copy the link's address. */
 export async function copyLaunchLink(launch: string, username: string): Promise<string> {
   const b = new Browser();
@@ -75,7 +78,7 @@ export async function connectAccount(kampus: string, username: string, prefs: Pr
   const second = await (await fetch(kampus + "/connect", { method: "POST", headers, body: new URLSearchParams({ req: hidden(start, "req"), lang: prefs.lang ?? "en", tz: "Asia/Jerusalem", site: seed.wwwroot + "/my/", role: prefs.role ?? "student", approval: prefs.approval ?? "sensitive" }) })).text();
   const link = await copyLaunchLink(unescape(/href="([^"]*launch\.php[^"]*|[^"]*launch&#46;php[^"]*)"/.exec(second)![1]!), username);
   const done = await fetch(kampus + "/finish", { method: "POST", headers, body: new URLSearchParams({ flow: hidden(second, "flow"), link }), redirect: "manual" });
-  const to = new URL(done.headers.get("location")!);
+  const to = new URL(returnAddress(await done.text()));
   if (to.searchParams.get("state") !== "st&1" || to.searchParams.get("iss") !== kampus) throw new Error("bad redirect " + to.origin);
   const r = await fetch(kampus + "/token", { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", client_id: client, code: to.searchParams.get("code")!, code_verifier: verifier, redirect_uri: REDIRECT }) });
   if (!r.ok) throw new Error(await r.text());

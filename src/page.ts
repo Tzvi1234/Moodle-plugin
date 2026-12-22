@@ -16,6 +16,7 @@ button,.b{display:inline-block;font:inherit;font-weight:600;padding:.75rem 1.25r
 button[disabled]{opacity:.5}
 .e{border:2px solid #c22;border-radius:6px;padding:.75rem 1rem;margin:1rem 0}
 .n{color:GrayText;font-size:.95rem}
+.k{color:LinkText;text-decoration:underline}
 bdi{unicode-bidi:isolate}
 summary{cursor:pointer;font-weight:600;padding:.5rem 0}
 li{margin:.35rem 0;overflow-wrap:anywhere}
@@ -32,9 +33,9 @@ export function langOf(req: Request): Lang {
   return /^\s*(he|iw)\b/i.test(req.headers.get("accept-language") ?? "") ? "he" : "en";
 }
 
-interface PageOptions { lang: Lang; title: string; body: string; script?: string; status?: number; formTo?: string }
+interface PageOptions { lang: Lang; title: string; body: string; script?: string; status?: number }
 
-export function page({ lang, title, body, script, status = 200, formTo }: PageOptions): Response {
+export function page({ lang, title, body, script, status = 200 }: PageOptions): Response {
   const nonce = crypto.randomUUID();
   const html = `<!doctype html><html lang="${lang}" dir="${lang === "he" ? "rtl" : "ltr"}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
@@ -48,8 +49,7 @@ export function page({ lang, title, body, script, status = 200, formTo }: PageOp
       "referrer-policy": "no-referrer",
       "x-content-type-options": "nosniff",
       "x-frame-options": "DENY",
-      // formTo: browsers also apply form-action to the redirect that follows a submitted form.
-      "content-security-policy": `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'${formTo ? " " + formTo : ""}; frame-ancestors 'none'; base-uri 'none'`,
+      "content-security-policy": `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
     },
   });
 }
