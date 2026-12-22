@@ -25,7 +25,7 @@ ${steps([
 <h2>${t("איפה מוסיפים", "Where to add it")}</h2>
 ${agent("Claude", [t("הגדרות, ואז חיבורים (Connectors).", "Settings, then Connectors."), t("הוספת חיבור מותאם אישית (Add custom connector).", "Add custom connector."), paste])}
 ${agent("ChatGPT", [t("בהגדרות, מפעילים מצב מפתחים (Developer mode). הוא לא זמין בכל מנוי.", "In Settings, turn on Developer mode. Not every plan has it."), t("יוצרים חיבור חדש עם אימות OAuth.", "Create a new connector with OAuth."), paste])}
-${agent(t("סוכן אחר", "Another agent"), [t("מחפשים בהגדרות MCP, חיבורים או Connectors.", "Look in the settings for MCP or Connectors."), paste])}
+${agent(t("סוכן אחר", "Another agent"), [t("ברוב הסוכנים שפועלים בעצמם מספיק להדביק את הכתובת בצ׳אט ולכתוב ״תתחבר לזה״.", "With most agents that act on their own, paste the address in the chat and write “connect to this”."), t("אם זה לא עובד, מחפשים בהגדרות MCP, חיבורים או Connectors ומדביקים שם.", "If that fails, look in the settings for MCP or Connectors and paste it there.")])}
 <h2>${t("פרטיות", "Privacy")}</h2>
 <p>${t("אנחנו לא שומרים את הסיסמה, את המפתח או את החומרים שלך. המפתח מוצפן ונשמר אצל הסוכן, והחיבור מסתיים אחרי 90 יום לכל היותר.", "We do not store your password, key or materials. The key is encrypted and kept by your agent, and the connection ends after 90 days at most.")}</p>`,
     script: `const a=document.getElementById("a"),s=document.getElementById("s");a.onfocus=()=>a.select();

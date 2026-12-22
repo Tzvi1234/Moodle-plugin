@@ -124,7 +124,8 @@ export async function authorize(req: Request, env: Env, base: string): Promise<R
   if (!isOurs(resource, base)) return fail("invalid_target");
   const browser = browserId(req) ?? crypto.randomUUID();
   const request: AuthRequest = { browser: await sha256(browser), client: await sha256(q.get("client_id")!), name: client.name, redirect, state: q.get("state"), challenge: q.get("code_challenge")!, resource };
-  const res = startPage(lang, await seal(env, "request", request, 3600), request);
+  q.set("lang", lang === "he" ? "en" : "he");
+  const res = startPage(lang, await seal(env, "request", request, 3600), request, { otherLang: `?${q}` });
   res.headers.append("set-cookie", `${COOKIE}=${browser}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=7200`);
   return res;
 }
@@ -145,7 +146,7 @@ const isOurs = (resource: string, base: string) => [base, base + "/", base + "/m
 /** The whole connection has this many steps: this page's three, then two on the link page. */
 const STEPS = 5;
 
-function startPage(lang: Lang, sealed: string, r: AuthRequest, error?: string, old?: FormData): Response {
+function startPage(lang: Lang, sealed: string, r: AuthRequest, { error, old, otherLang }: { error?: string; old?: FormData; otherLang?: string } = {}): Response {
   const t = say(lang), who = audience(r), agent = `<bdi>${esc(who.label)}</bdi>`;
   const radio = (name: string, value: string, label: string, note: string, first: boolean) => {
     const on = old ? old.get(name) === value : first;
@@ -157,7 +158,8 @@ ${error ? `<div class="e" role="alert">${esc(error)}</div>` : ""}
 <div class="pane"><div class="field"><label for="site">${t("כתובת המודל", "Moodle address")}</label>
 <span class="box"><i class="ic site" aria-hidden="true"></i><input id="site" name="site" type="text" dir="ltr" inputmode="url" autocomplete="url" autocapitalize="none" spellcheck="false" required maxlength="300" placeholder="moodle.example.ac.il" value="${esc(old?.get("site") ?? "")}"></span></div>
 <p class="chips" hidden><button type="button" data-site="moodle.jct.ac.il">${t("מכון לב", "JCT")}</button></p></div>
-${who.known ? "" : `<div class="e"><label class="o"><input type="checkbox" name="trust" value="1" required><span>${t(`אנחנו לא מכירים את ${agent}. מסמנים רק אם הגעתם לכאן ממנו, ואתם סומכים עליו עם הגישה למודל.`, `Kampus does not recognise ${agent}. Tick only if you came from there and trust it with access to your Moodle.`)}</span></label></div>`}` },
+${who.known ? "" : `<div class="e"><label class="o"><input type="checkbox" name="trust" value="1" required><span>${t(`אנחנו לא מכירים את ${agent}. מסמנים רק אם הגעתם לכאן ממנו, ואתם סומכים עליו עם הגישה למודל.`, `Kampus does not recognise ${agent}. Tick only if you came from there and trust it with access to your Moodle.`)}</span></label></div>`}
+${otherLang ? `<p><a href="${esc(otherLang)}" lang="${lang === "he" ? "en" : "he"}">${lang === "he" ? "English" : "עברית"}</a></p>` : ""}` },
     { room: "paper", title: t("מה התפקיד שלכם?", "What is your role?"), body: `<fieldset><legend hidden>${t("תפקיד", "Role")}</legend>
 ${radio("role", "student", t("סטודנט/ית", "Student"), "", true)}${radio("role", "grader", t("בודק/ת", "Grader"), "", false)}${radio("role", "teacher", t("מרצה", "Lecturer"), "", false)}</fieldset>` },
     { room: "ink", title: t("מתי הסוכן שואל אתכם קודם?", "When must the agent ask you first?"), body: `<fieldset><legend hidden>${t("אישור", "Approval")}</legend>
@@ -184,7 +186,7 @@ export async function connect(req: Request, env: Env): Promise<Response> {
   const request = await open<AuthRequest>(env, "request", String(form.get("req") ?? ""));
   if (!request) return expired(lang);
   if (!(await sameBrowser(req, request))) return otherBrowser(lang);
-  if (!audience(request).known && form.get("trust") !== "1") return startPage(lang, String(form.get("req")), request, undefined, form);
+  if (!audience(request).known && form.get("trust") !== "1") return startPage(lang, String(form.get("req")), request, { old: form });
   let site: SiteInfo;
   try { site = await inspectSite(env, String(form.get("site") ?? "")); } catch (e) {
     if (!(e instanceof SiteError)) throw e;
@@ -194,7 +196,7 @@ export async function connect(req: Request, env: Env): Promise<Response> {
       not_moodle: t("לא מצאתי מודל בכתובת הזו.", "There is no Moodle at that address."),
       mobile_off: t("המוסד כיבה את הגישה לאפליקציית מודל, ולכן אי אפשר להתחבר.", "This institution has turned off Moodle app access, so connecting is not possible."),
     }[e.problem];
-    return startPage(lang, String(form.get("req")), request, text, form);
+    return startPage(lang, String(form.get("req")), request, { error: text, old: form });
   }
   let tz = String(form.get("tz") ?? "UTC");
   try { new Intl.DateTimeFormat("en", { timeZone: tz }); } catch { tz = "UTC"; }
