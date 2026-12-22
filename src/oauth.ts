@@ -220,8 +220,8 @@ ${error ? `<div class="e" role="alert">${esc(error)}</div>` : ""}
 <h2>${t("לא רואים את הקישור?", "Do you not see the link?")}</h2>
 <ul>
 <li>${t("הגעת לעמוד הבית של המודל או לעמוד אחר: אתה כבר מחובר, אז חזור לכאן ולחץ שוב על ״פתח את המודל״.", "You reached the Moodle home page or another page: you are logged in now, so come back here and press “Open Moodle” again.")}</li>
-${outside ? `<li>${t("העמוד נפתח בתוך אפליקציה (וואטסאפ, אינסטגרם) ואי אפשר להעתיק:", "This opened inside an app (WhatsApp, Instagram) and you cannot copy:")} <a href="${esc(outside)}">${t("פתח את המודל בדפדפן הרגיל", "open Moodle in your regular browser")}</a>. ${t("אם זה לא עובד,", "If that does not work,")} <button type="button" id="address" data-url="${esc(launch)}">${t("העתק את כתובת המודל", "copy the Moodle address")}</button> ${t("והדבק אותה בדפדפן. אחרי שהעתקת שם את הקישור, חזור לכאן והדבק אותו.", "and paste it in your browser. After copying the link there, return here and paste it.")}</li>
-` : ""}<li>${t("נפתחה אפליקציית מודל: סגור אותה וחזור לדפדפן, העמוד אמור עדיין להיות שם. אם היא ממשיכה לקפוץ, הכי פשוט לעשות את החיבור במחשב.", "The Moodle app opened: close it and return to the browser, the page should still be there. If it keeps opening, the easiest way is to connect on a computer.")}</li>
+${outside ? `<li>${t("העמוד נפתח בתוך אפליקציה (וואטסאפ, אינסטגרם) ואי אפשר להעתיק:", "This opened inside an app (WhatsApp, Instagram) and you cannot copy:")} <a href="${esc(outside)}">${t("פתח את המודל בדפדפן הרגיל", "open Moodle in your regular browser")}</a>. ${t("אם זה לא עובד,", "If that does not work,")} <button type="button" class="address" data-url="${esc(launch)}">${t("העתק את כתובת המודל", "copy the Moodle address")}</button> ${t("והדבק אותה בדפדפן. אחרי שהעתקת שם את הקישור, חזור לכאן והדבק אותו.", "and paste it in your browser. After copying the link there, return here and paste it.")}</li>
+` : ""}<li>${t("אפליקציית מודל קופצת כל פעם: העתק את כתובת המודל, פתח <b>חלון גלישה בסתר</b> והדבק אותה שם. כשנשאל אם לצאת לאפליקציה, בוחרים להישאר, ואז מעתיקים את הקישור.", "The Moodle app keeps opening: copy the Moodle address, open an <b>incognito or private window</b> and paste it there. When asked whether to leave for the app, choose to stay, then copy the link.")} <button type="button" class="address" data-url="${esc(launch)}">${t("העתק את כתובת המודל", "Copy the Moodle address")}</button><br>${t("אפשר גם לעשות את החיבור במחשב, שם זה הכי פשוט.", "You can also connect on a computer, where it is simplest.")}</li>
 </ul>`;
   // The clipboard is looked at only after Moodle was opened from here, and leaves the page only if it holds
   // the complete link of this very attempt.
@@ -230,7 +230,7 @@ let opened=false,sent=false;
 const mine=(s)=>{try{const p=atob(decodeURIComponent(s.split("://token=")[1])).split(":::");return ${js(linkSignatures(flow.site.roots, flow.passport))}.includes(p[0])&&/^[A-Za-z0-9]{32,}$/.test(p[1])}catch(e){return false}};
 const take=(s)=>{s=s.trim();if(sent||!mine(s))return false;l.value=s;f.requestSubmit();return true};
 f.onsubmit=()=>{sent=true;$("state").textContent=${js(t("מתחבר…", "Connecting…"))}};
-const a=$("address");if(a)a.onclick=async()=>{opened=true;try{await navigator.clipboard.writeText(a.dataset.url);a.textContent=${js(t("הועתק", "Copied"))}}catch(e){prompt("",a.dataset.url)}};
+for(const a of document.querySelectorAll(".address"))a.onclick=async()=>{opened=true;try{await navigator.clipboard.writeText(a.dataset.url);a.textContent=${js(t("הועתק", "Copied"))}}catch(e){prompt("",a.dataset.url)}};
 $("open").onclick=()=>{opened=true};
 l.oninput=()=>take(l.value);
 if(clip){$("paste").hidden=false;$("paste").onclick=async()=>{try{const s=await navigator.clipboard.readText();if(!take(s))l.value=s}catch(e){l.focus()}}}
@@ -256,7 +256,7 @@ export async function finish(req: Request, env: Env): Promise<Response> {
     return linkPage(req, sealed, flow, /^https?:/i.test(typed)
       ? t("זו הכתובת של העמוד. צריך את הכתובת של הקישור שבתוך העמוד.", "That is the address of the page. You need the address of the link inside the page.")
       : link.problem === "not_a_link"
-      ? t("זה לא הקישור הנכון. אולי הועתק הטקסט שלו. צריך את הכתובת של הקישור, והיא מתחילה ב-moodlemobile://token=", "That is not the right link. Perhaps its text was copied. Copy the address of the link itself; it starts with moodlemobile://token=")
+      ? t("זה לא הקישור הנכון. אולי הועתק הטקסט שלו. צריך את הכתובת של הקישור, ובדרך כלל היא מתחילה ב-moodlemobile://token=", "That is not the right link. Perhaps its text was copied. Copy the address of the link itself; it usually starts with moodlemobile://token=")
       : t("הקישור הזה מניסיון חיבור אחר. לחץ שוב על ״פתח את המודל״ והעתק את הקישור החדש.", "That link belongs to another attempt. Press “Open Moodle” again and copy the new link."));
   }
   let userid: number;
@@ -294,10 +294,12 @@ function donePage(flow: Flow, to: string): Response {
     body: `<h1>${t("המודל אושר", "Moodle is approved")} ✓</h1>
 <p id="now" role="status">${t(`מחזירים אותך ל-${agent} כדי לסיים.`, `Returning you to ${agent} to finish.`)}</p>
 <p id="after" hidden>${t(`אם ${agent} כבר נפתח ומחובר, אפשר לסגור את החלון הזה, וגם את המודל.`, `If ${agent} has opened and is connected, you can close this window and the Moodle one.`)}</p>
-<p><a class="b" id="go" href="${esc(to)}" rel="noreferrer">${t("חזרה לסוכן", "Back to the agent")}</a></p>
+<p id="manual"><a class="b" id="go" href="${esc(to)}" rel="noreferrer">${t("חזרה לסוכן", "Back to the agent")}</a></p>
 <p class="n">${t("החיבור נשמר אצל הסוכן עד 90 יום, ולא צריך לעשות את זה שוב בכל שיחה.", "The agent keeps the connection for up to 90 days. There is no need to repeat this for every chat.")}</p>`,
-    script: `setTimeout(()=>{location.href=document.getElementById("go").href},900);
-setTimeout(()=>{document.getElementById("now").hidden=true;document.getElementById("after").hidden=false},4000);`,
+    // The return address works once, so the button is kept away while the page returns by itself.
+    script: `const $=(i)=>document.getElementById(i);$("manual").hidden=true;$("go").onclick=()=>{setTimeout(()=>{$("manual").hidden=true})};
+setTimeout(()=>{location.href=$("go").href},900);
+setTimeout(()=>{$("now").hidden=true;$("after").hidden=false;$("manual").hidden=false},8000);`,
   });
 }
 

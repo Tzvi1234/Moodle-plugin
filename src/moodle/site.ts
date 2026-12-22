@@ -60,7 +60,8 @@ export async function inspectSite(env: Env, input: string): Promise<SiteInfo> {
 }
 
 export function launchUrl(root: string, passport: string): string {
-  const q = new URLSearchParams({ service: "moodle_mobile_app", passport, urlscheme: "moodlemobile", confirmed: "1" });
+  // Sites that allow any scheme then make a link that no installed app grabs. Others use their own regardless.
+  const q = new URLSearchParams({ service: "moodle_mobile_app", passport, urlscheme: "kampus", confirmed: "1" });
   return `${root}/admin/tool/mobile/launch.php?${q}`;
 }
 

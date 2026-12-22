@@ -13,7 +13,12 @@ const CORS = {
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
-    try { return await route(req, env); } catch (e) {
+    try {
+      const res = await route(req, env), step = /^\/(register|authorize|connect|finish|token|mcp)$/.exec(new URL(req.url).pathname)?.[1];
+      // For finding out where a connection stops. Never an address, a user, a client or content.
+      if (step) console.log(`${step} ${res.status}`);
+      return res;
+    } catch (e) {
       // The name only: messages could hold addresses or content.
       console.error("request failed", e instanceof Error ? e.name : "error");
       return new Response("Something went wrong", { status: 500 });
